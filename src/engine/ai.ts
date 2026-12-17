@@ -31,6 +31,8 @@ import { resolveEndOfTurn } from '@engine/endOfTurn';
 import { locateUnit } from '@engine/board';
 import { signatureThreshold } from '@engine/damage';
 import { skillCastsAvailable, skillPips } from '@engine/leaderSkill';
+import { bankEndOfTurn } from '@engine/bank';
+import { bankAbilityOf, burstSpend, type BankAbility } from '@engine/bankAbilities';
 import { opponentOf, type GameState, type PlayerId, type UnitInstance } from '@engine/types';
 import { NULL_CARD_ID } from '@cards/special';
 
@@ -87,6 +89,9 @@ export interface EvalWeights {
   bank: number; // value per point of banked element energy a card in HAND can spend (a 1:1 discount)
   bankFuture: number; // value per surplus banked point the DECK still wants — speculative, so < bank
   energyNext: number; // value per point of energy QUEUED for next turn (Producers, Cancerous Growth)
+  burst: number; // share of a bank burst's worth credited for progress toward it (convex: near-full counts most)
+  held: number; // value per held bank level reached (Grindstone 3 / 5, Artificer's Echo 3) and per full-bank rule
+  burstWorth: number; // board value of a burst per Manna it spends (the doc's budget: ~1.5)
   synergy: number; // multiplier on board-level combo bonuses (wall stacks, punishing taunt, kill-feeders, anthem width)
 }
 
@@ -132,6 +137,12 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   // itself: measured 4.25 casts/game with NO energy term at all, and Ramp read slightly BETTER
   // without it. It was scaffolding for a policy the game does not ship. Do not re-add it.
   synergy: 1,
+  // Bank rules (Manna system). A burst's effect lands on the board when it fires, and the eval
+  // sees it then; these terms only credit getting CLOSER, so the AI keeps a nearly-full bank
+  // rather than spend its last few Manna on pips, and waits a turn to fill it when it is close.
+  burst: 0.5,
+  held: 1,
+  burstWorth: 1.5,
 };
 
 /**
@@ -371,42 +382,66 @@ const deckValue = (W: EvalWeights, cards: number): number => {
 };
 
 /**
- * Worth of a player's banked element energy.
+ * Worth of a player's banked Manna (one bank per leader, see energy.ts and bank.ts).
  *
- * Element costs are no longer a GATE — a pip falls back to generic energy at 1:1 (see
- * energy.ts `settleCost`), so a banked point is simply a 1-energy discount on the next card
- * of that element. Two consequences the old scoring got wrong:
- *
- *  - Demand is now a SUM, not a max. Under the gate model you only ever needed enough for the
- *    single largest pip cost in hand, so `Math.max` was right. Now every banked point pays for
- *    itself against a different card, so three 1-pip cards in hand want three banked, not one.
- *    Taking the max under-credited banking on exactly the wide, cheap hands the new economy
- *    produces — most cards carry a pip now.
- *  - Banking beyond what the HAND wants is no longer worthless, because the deck is full of
- *    cards that will want it later. That is credited separately at `bankFuture`, well below
- *    face value: it is real, but it is speculative and competes with spending the energy now.
- *  - An elemental Leader Skill is paid from the bank ONLY (leaderSkill.ts), so a surplus point
- *    of its element is also skill fuel, always wanted. It is credited at `bankFuture` too, not
- *    `bank`: valuing fuel at face would make the AI hoard it rather than cast, whereas the old
- *    1-energy skills cost it roughly that much (leftover energy only ever banked as surplus).
+ *  - A banked Manna pays one pip, so every pip in HAND wants one banked (a SUM, since each
+ *    banked point pays for a different card), credited at face value `bank`.
+ *  - Banking past what the hand wants still has value, because the deck is full of pip cards
+ *    that will want it later: credited at `bankFuture`, well below face value.
+ *  - Corpselock's bank pays whole costs, so his demand counts the plain cost too.
+ *  - The leader's bank rules add their own term (`bankRuleValue`).
  */
 const bankValue = (W: EvalWeights, registry: Registry, p: GameState['players'][PlayerId]): number => {
-  // One bank now: every pip in hand wants one banked Manna (shortfall comes from Manna).
+  const ab = bankAbilityOf(p);
+  const paysAll = Boolean(ab?.paysAll); // Corpselock: the bank pays whole costs, not just pips
+  const demandOf = (cardId: string): number => {
+    const c = registry.cards.get(cardId)?.cost;
+    if (!c) return 0;
+    return paysAll ? c.energy + (c.pips ?? 0) : (c.pips ?? 0);
+  };
+  // One bank: every pip in hand wants one banked Manna (shortfall comes from Manna).
   let handDemand = 0;
-  for (const inst of p.hand) handDemand += registry.cards.get(inst.cardId)?.cost.pips ?? 0;
+  for (const inst of p.hand) handDemand += demandOf(inst.cardId);
   const leader = registry.leaders.get(p.leaderId);
   const fuel = leader?.heroPower ? skillPips(leader.heroPower) : 0;
   const banked = p.bank;
   const spentNow = Math.min(banked, handDemand);
   let v = spentNow * W.bank;
   const surplus = banked - spentNow;
-  if (surplus <= 0) return v;
-  if (fuel > 0) return v + surplus * W.bankFuture; // fuels a pip skill (Adventure house leader)
-  let deckDemand = 0;
-  for (const inst of p.deck) deckDemand += registry.cards.get(inst.cardId)?.cost.pips ?? 0;
-  // Bank levels and bursts make banked Manna worth something on its own, even past card demand.
-  const ability = p.bankAbility ? 1 : 0;
-  v += Math.min(surplus, deckDemand) * W.bankFuture + Math.max(0, surplus - deckDemand) * W.bankFuture * 0.5 * ability;
+  if (surplus > 0) {
+    if (fuel > 0) v += surplus * W.bankFuture; // fuels a pip skill (Adventure house leader)
+    else {
+      let deckDemand = 0;
+      for (const inst of p.deck) deckDemand += demandOf(inst.cardId);
+      v += Math.min(surplus, deckDemand) * W.bankFuture;
+    }
+  }
+  if (ab) v += bankRuleValue(W, p, ab);
+  return v;
+};
+
+/**
+ * What a leader's bank RULES add on top of the Manna's spending value. Effects that already
+ * show on the board (House Edge attack, Grindstone health, a burst once it has fired) are
+ * scored there; this credits what the board can't show yet:
+ *  - burst: progress toward the next burst, convex in how full the bank is, so the last
+ *    Manna before a burst is worth more than a pip and the first few are worth less;
+ *  - held levels and a full-bank rule: the effect keeps working next turn too, so reaching
+ *    and keeping a level is worth a little beyond this turn's stats (and the Echo, a trigger,
+ *    has no board stats at all);
+ *  - Spreading Cancer: half the bank comes back again at the start of the next turn.
+ */
+const bankRuleValue = (W: EvalWeights, p: GameState['players'][PlayerId], ab: BankAbility): number => {
+  const cap = Math.max(1, p.bankCap);
+  const bank = Math.min(p.bank, cap);
+  let v = 0;
+  if (ab.burst) {
+    const f = bank / cap;
+    v += W.burst * W.burstWorth * burstSpend(ab.burst, cap) * f * f;
+  }
+  for (const level of ab.held?.levels ?? []) if (bank >= level) v += W.held;
+  if (ab.full && bank >= cap) v += W.held;
+  if (ab.id === 'spreadingCancer') v += Math.floor(bank / 2) * W.energyNext * 0.8;
   return v;
 };
 
@@ -791,6 +826,9 @@ const computeProjection = (W: EvalWeights, registry: Registry, state: GameState,
   // 2. The active player's end-of-turn ticks (Burn / Poison / Growth / Producer / Smelt / …).
   const after = structuredClone(board);
   resolveEndOfTurn(after, after.active, [], registry);
+  // 2b. Leftover Manna flows into the bank (and the timed bank rules run), as the real end of
+  //     turn does. Without this the beam can't see that holding Manna fills a burst or a level.
+  bankEndOfTurn(after, after.active, [], registry);
   // 3. The opponent's reply attack with the board as it stands (no draws/plays modelled here).
   //    Aim their snipers too, so their threat isn't under-counted when we weigh our defence.
   const replyState = { ...after, active: opponentOf(after.active) };
@@ -952,6 +990,16 @@ interface PlanNode {
  */
 const candidateTurns = (W: EvalWeights, registry: Registry, state: GameState, me: PlayerId): PlanNode[] => {
   let beam: PlanNode[] = [{ actions: [], state, h: projectAndEvaluate(W, registry, state, me) }];
+  // Save the bank: a second root with the setting flipped, so the search decides whether this
+  // turn's pips come from the bank or from Manna (it matters near a burst, a held level or the
+  // cap). Only offered when a pip card is in hand and the bank has something in it.
+  const pl = state.players[me];
+  const pipInHand = pl.hand.some((i) => (registry.cards.get(i.cardId)?.cost.pips ?? 0) > 0);
+  if (!state.pending?.length && pl.bank > 0 && pipInHand && !bankAbilityOf(pl)?.paysAll) {
+    const flip: Action = { type: 'setBankSave', save: !pl.bankSave };
+    const flipped = applyAction(registry, state, flip).state;
+    beam.push({ actions: [flip], state: flipped, h: projectAndEvaluate(W, registry, flipped, me) });
+  }
   const completed: PlanNode[] = [];
 
   for (let depth = 0; depth <= MAX_PLAN_DEPTH; depth++) {

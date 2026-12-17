@@ -65,6 +65,7 @@ describe.skipIf(!RUN_BALANCE)('meta shard', () => {
     const deckGames: Record<string, number> = {};
     const deckWins: Record<string, number> = {};
     const heroPowers: Record<string, number> = {};
+    const bursts: Record<string, number> = {}; // bank bursts fired, for burst-rate balance
     const turns: Record<string, number> = {};
     // Games in which this deck's cards were observed — the honest denominator for the card
     // aggregates, and now simply every game the deck played.
@@ -80,6 +81,7 @@ describe.skipIf(!RUN_BALANCE)('meta shard', () => {
       deckGames[d.name] = 0;
       deckWins[d.name] = 0;
       heroPowers[d.name] = 0;
+      bursts[d.name] = 0;
       turns[d.name] = 0;
       cardGames[d.name] = 0;
     }
@@ -128,6 +130,8 @@ describe.skipIf(!RUN_BALANCE)('meta shard', () => {
         else deckWins[b.name]! += 1;
         heroPowers[a.name]! += r.heroPowers[aSide]!;
         heroPowers[b.name]! += r.heroPowers[bSide]!;
+        bursts[a.name]! += r.bursts[aSide]!;
+        bursts[b.name]! += r.bursts[bSide]!;
         turns[a.name]! += r.turns;
         turns[b.name]! += r.turns;
       }
@@ -150,6 +154,7 @@ describe.skipIf(!RUN_BALANCE)('meta shard', () => {
       cardGames,
       deckWins,
       heroPowers,
+      bursts,
       turns,
       elapsedSec: Math.round((Date.now() - t0) / 1000),
     };

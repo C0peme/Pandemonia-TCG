@@ -32,6 +32,7 @@ const cards = {};
 const deckGames = {};
 const deckWins = {};
 const heroPowers = {};
+const bursts = {};
 const turns = {};
 // The denominator for the per-card aggregates: games in which this deck's plays were actually
 // observed. Current shards credit BOTH sides of every game and report it as `cardGames`, so it
@@ -48,6 +49,7 @@ for (const name of names) {
   deckGames[name] = 0;
   deckWins[name] = 0;
   heroPowers[name] = 0;
+  bursts[name] = 0;
   turns[name] = 0;
   cardGames[name] = 0;
 }
@@ -75,6 +77,7 @@ for (const s of shards) {
     deckGames[name] += s.deckGames?.[name] ?? 0;
     deckWins[name] += s.deckWins?.[name] ?? 0;
     heroPowers[name] += s.heroPowers?.[name] ?? 0;
+    bursts[name] += s.bursts?.[name] ?? 0;
     turns[name] += s.turns?.[name] ?? 0;
     if (haveCardGames) cardGames[name] += s.cardGames?.[name] ?? 0;
   }
@@ -155,8 +158,9 @@ console.log(`\nNever played across the field: ${never.length ? never.join(', ') 
 if (unmeasured.length) console.log(`No per-card data (never the hero side): ${unmeasured.join(', ')}`);
 console.log(`\nPer-card denominator (games observed${haveCardGames ? '' : ', hero side only — pre-both-sides shards'}): ` + names.map((nm) => `${nm} ${cardGames[nm]}`).join(', '));
 console.log(`\nHero power casts per game: ` + names.map((nm) => `${nm} ${(heroPowers[nm] / (cardGames[nm] || 1)).toFixed(2)}`).join(', '));
+console.log(`\nBank bursts per game: ` + names.map((nm) => `${nm} ${(bursts[nm] / (cardGames[nm] || 1)).toFixed(2)}`).join(', '));
 
 if (jsonOut) {
-  writeFileSync(jsonOut, JSON.stringify({ names, leaders, gamesPer, usePlan, matrix, field, cards, deckGames, cardGames, deckWins, heroPowers, turns, missing }, null, 1));
+  writeFileSync(jsonOut, JSON.stringify({ names, leaders, gamesPer, usePlan, matrix, field, cards, deckGames, cardGames, deckWins, heroPowers, bursts, turns, missing }, null, 1));
   console.log(`\nwrote ${jsonOut}`);
 }

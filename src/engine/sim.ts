@@ -29,8 +29,10 @@ export interface GameResult {
   /** Cards left in each player's library at game end. Zero means that player decked out and
    *  has been drawing self-damaging Null cards — the thing a mill deck is actually racing to. */
   finalDeck: [number, number];
-  /** Sum of all element bank values at game end for each player. */
+  /** Manna in each player's bank at game end. */
   finalBanked: [number, number];
+  /** Bank bursts fired by each side (Flame Seed, Overload, Mask Flip, ...). */
+  bursts: [number, number];
 }
 
 /**
@@ -64,6 +66,7 @@ export function playOutGame(registry: Registry, initial: GameState, usePlan = tr
   const played: [Record<string, number>, Record<string, number>] = [{}, {}];
   const damageByCard: [Record<string, number>, Record<string, number>] = [{}, {}];
   const heroPowers: [number, number] = [0, 0];
+  const bursts: [number, number] = [0, 0];
   const idToCard = new Map<string, string>(); // iid -> cardId, so attack events can be credited
   let turns = 0;
   let guard = 0;
@@ -86,6 +89,7 @@ export function playOutGame(registry: Registry, initial: GameState, usePlan = tr
     for (const e of res.events) {
       if (e.t === 'turnStart') turns += 1;
       else if (e.t === 'heroPower') heroPowers[e.player] += 1;
+      else if (e.t === 'bankBurst') bursts[e.player] += 1;
       else if (e.t === 'playUnit' || e.t === 'castSpell' || e.t === 'foundationPlaced' || e.t === 'playEnvironment') {
         const m = played[e.player];
         m[e.cardId] = (m[e.cardId] ?? 0) + 1;
@@ -101,10 +105,8 @@ export function playOutGame(registry: Registry, initial: GameState, usePlan = tr
     finalHp: [state.players[0].leaderHp, state.players[1].leaderHp],
     finalHandSize: [state.players[0].hand.length, state.players[1].hand.length],
     finalDeck: [state.players[0].deck.length, state.players[1].deck.length],
-    finalBanked: [
-      Object.values(state.players[0].bank).reduce((s, v) => s + v, 0),
-      Object.values(state.players[1].bank).reduce((s, v) => s + v, 0),
-    ],
+    finalBanked: [state.players[0].bank, state.players[1].bank],
+    bursts,
   };
 }
 
