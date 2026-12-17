@@ -325,7 +325,7 @@ const rawLeaders = [
   { id: 'kedou', name: 'Kedou', element: 'fire', bank: { capacity: 5, ability: 'bankedHeat' }, signatureCardId: 'sig-pyre-bloom' }, // DoT
   { id: 'cleath', name: 'Cleath', element: 'earth', bank: { capacity: 6, ability: 'grindstone' }, signatureCardId: 'sig-living-mountain' }, // Stall
   { id: 'orsyric', name: 'Orsyric', element: 'fire', bank: { capacity: 3, ability: 'psychicWhip' }, signatureCardId: 'sig-final-charge' }, // Aggro
-  { id: 'aleph', name: 'Aleph', element: 'nature', bank: { capacity: 6, ability: 'perfectionist' }, signatureCardId: 'sig-equalize' }, // Midrange
+  { id: 'aleph', name: 'Aleph', element: 'nature', bank: { capacity: 4, ability: 'perfectionist' }, signatureCardId: 'sig-equalize' }, // Midrange
   { id: 'phantom', name: 'Phantom', element: 'water', bank: { capacity: 4, ability: 'adoration' }, signatureCardId: 'sig-deep-freeze' }, // Control
   { id: 'screyera', name: 'Screyera', element: 'earth', bank: { capacity: 5, ability: 'watchfulEye' }, signatureCardId: 'sig-keystone' }, // Combo
   { id: 'ringleader', name: 'Ring Leader', element: 'nature', bank: { capacity: 6, ability: 'houseEdge' }, signatureCardId: 'sig-incarnate', leaderUnitCardId: 'ringleader-avatar' }, // Guardian — the leader-unit is an optional deck card

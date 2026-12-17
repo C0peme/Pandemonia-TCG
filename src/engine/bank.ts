@@ -59,6 +59,14 @@ const queueChoice = (s: GameState, choice: PendingChoice): void => {
   else (s.deferred ??= []).push(choice);
 };
 
+/**
+ * Most unspent Manna that flows into the bank at the end of a turn (a balance dial; the
+ * direction doc has no limit). Dec 17 meta: with no limit, Manna growing each round refilled
+ * the small burst banks every turn, so Phantom, Naife and John Pork fired every turn and won
+ * 80 to 95% of games. Stores from leader rules (Banked Heat, Psychic Whip, ...) are not limited.
+ */
+export const BANK_LEFTOVER_MAX = 2;
+
 /** Store `n` Manna into `p`'s bank. Returns how much went in (the rest is lost). */
 export const storeBank = (
   s: GameState,
@@ -76,14 +84,21 @@ export const storeBank = (
 
   // "When stored" rules that fire per Manna going in.
   if (pl.bankAbility === 'hydraFeeds') {
-    // The Hydra feeds: each Manna stored makes the opponent forget 1 card.
-    millCards(s, opponentOf(p), add, events);
-  } else if (pl.bankAbility === 'shellStep') {
-    // Shell Step: every 2 stored moves an enemy unit of Naife's choosing to another lane.
+    // The Hydra feeds: every 3 Manna stored makes the opponent forget 1 card.
+    // (Balance, Dec 17 meta: 1 per Manna decked every opponent by turn 22 to 33.)
     pl.bankTally = (pl.bankTally ?? 0) + add;
-    while (pl.bankTally >= 2) {
-      pl.bankTally -= 2;
+    const forget = Math.floor(pl.bankTally / 3);
+    pl.bankTally -= forget * 3;
+    if (forget > 0) millCards(s, opponentOf(p), forget, events);
+  } else if (pl.bankAbility === 'shellStep') {
+    // Shell Step: every 3 stored moves an enemy unit of Naife's choosing to another lane,
+    // at most once a turn (balance, Dec 17 meta: every 2, uncapped, Lane Control won 92 to 97%).
+    pl.bankTally = (pl.bankTally ?? 0) + add;
+    while (pl.bankTally >= 3) {
+      pl.bankTally -= 3;
+      if (pl.bankStepTurn === s.turn) continue;
       if (unitsOf(s, opponentOf(p)).length === 0) continue;
+      pl.bankStepTurn = s.turn;
       queueChoice(s, { player: p, sourceIid: `bank:${p}`, kind: 'move', scope: 'enemy', label: 'Shell Step' });
     }
   }
@@ -147,7 +162,7 @@ export const checkBurst = (s: GameState, p: PlayerId, events: GameEvent[], regis
     case 'bankedHeat': {
       if (!enemies.length) return false;
       spend(s, p, cost, events, burst.name);
-      applyEffects(s, p, [{ kind: 'applyStatus', status: 'burn', amount: 1, target: 'all-enemy' }], [], undefined, events, registry);
+      applyEffects(s, p, [{ kind: 'applyStatus', status: 'burn', amount: 2, target: 'all-enemy' }], [], undefined, events, registry);
       return true;
     }
     case 'adoration': {
@@ -336,8 +351,8 @@ export const bankEndOfTurn = (s: GameState, p: PlayerId, events: GameEvent[], re
     }
     if (worst) applyStatus(worst, 'shield', { shield: 1 }, events);
   }
-  // Leftover Manna: whatever doesn't fit is lost.
-  if (pl.energy > 0) storeBank(s, p, pl.energy, events, registry);
+  // Leftover Manna: at most BANK_LEFTOVER_MAX goes in; the rest, and whatever doesn't fit, is lost.
+  if (pl.energy > 0) storeBank(s, p, Math.min(pl.energy, BANK_LEFTOVER_MAX), events, registry);
   pl.energy = 0;
 };
 

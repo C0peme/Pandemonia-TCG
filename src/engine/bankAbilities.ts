@@ -52,20 +52,20 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
   bankedHeat: {
     id: 'bankedHeat',
     stored: { name: 'Banked Heat', text: 'At the end of your turn, store 1 for each enemy unit with Burn or Poison.' },
-    burst: { name: 'Flame Seed', spend: 4, text: 'When full: spends 4. Burn 1 on every enemy unit.' },
+    burst: { name: 'Flame Seed', spend: 4, text: 'When full: spends 4. Burn 2 on every enemy unit.' },
   },
   adoration: {
     id: 'adoration',
     stored: { name: 'Adoration', text: 'Store 1 each time an enemy unit falls Asleep or is Frozen.' },
     burst: {
       name: 'Mask Flip',
-      spend: 3,
-      text: "When full: spends 3. An enemy unit you choose falls Asleep and another is Frozen. These two don't store Manna.",
+      spend: 'all',
+      text: "When full: spends all 4. An enemy unit you choose falls Asleep and another is Frozen. These two don't store Manna.",
     },
   },
   perfectionist: {
     id: 'perfectionist',
-    burst: { name: 'Perfectionist', spend: 'all', text: 'When full: spends all 6. The next unit or Foundation Aleph plays has its stats doubled.' },
+    burst: { name: 'Perfectionist', spend: 'all', text: 'When full: spends all 4. The next unit or Foundation Aleph plays has its stats doubled.' },
   },
   watchfulEye: {
     id: 'watchfulEye',
@@ -92,7 +92,7 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
   },
   hydraFeeds: {
     id: 'hydraFeeds',
-    stored: { name: 'The Hydra feeds', text: 'Each Manna stored makes the opponent forget 1 card.' },
+    stored: { name: 'The Hydra feeds', text: 'Every 3 Manna stored makes the opponent forget 1 card.' },
     burst: {
       name: 'Ritual Day',
       spend: 4,
@@ -131,7 +131,7 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
   },
   shellStep: {
     id: 'shellStep',
-    stored: { name: 'Shell Step', text: 'For every 2 stored, move an enemy unit you choose to another lane.' },
+    stored: { name: 'Shell Step', text: 'For every 3 stored, move an enemy unit you choose to another lane, at most once a turn.' },
     burst: { name: 'Every Engraving', spend: 'all', text: 'When full: spends all 4. Deal 3 damage to each enemy unit in a lane you choose.' },
   },
   /** Copper Mech, Adventure's house leader. */

@@ -189,9 +189,16 @@ describe('endTurn', () => {
 
   it('stores leftover Manna in the bank at the end of the turn', () => {
     const s = blankState(); // first player, round 1 -> no combat
-    s.players[0].energy = 3;
+    s.players[0].energy = 2;
     const { state } = applyAction(testRegistry, s, { type: 'endTurn' });
-    expect(state.players[0].bank).toBe(3);
+    expect(state.players[0].bank).toBe(2);
+  });
+
+  it('stores at most 2 leftover Manna at the end of the turn', () => {
+    const s = blankState();
+    s.players[0].energy = 4;
+    const { state } = applyAction(testRegistry, s, { type: 'endTurn' });
+    expect(state.players[0].bank).toBe(2);
   });
 
   it('a Sleep applied to a unit costs it its NEXT attack, not zero turns', () => {
