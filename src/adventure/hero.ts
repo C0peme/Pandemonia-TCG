@@ -22,7 +22,7 @@ import type { HeroUpgrade } from '@adventure/schema';
 
 export type HeroUpgradeKind = HeroUpgrade['kind'];
 
-type HeroPower = Leader['heroPower'];
+type HeroPower = NonNullable<Leader['heroPower']>;
 
 /** One leader's signature upgrade. */
 export interface LeaderUpgrade {
@@ -167,9 +167,19 @@ export const hasUnique = (upgrades: readonly HeroUpgrade[]): boolean => upgrades
  * Which upgrade kinds a run may still buy. `unique` drops off once taken (and is
  * absent for a leader with no authored upgrade); `attune` is always available.
  */
+/**
+ * Every unique reworks a Leader Skill, and the Manna system replaced the 13 leaders' skills
+ * with banks. Uniques stay authored but are not offered until Adventure is reworked for the
+ * bank (the act 1 boss gives its bonus relic instead).
+ */
+export const uniqueOffered = (leaderId: string): boolean => {
+  void leaderId;
+  return false;
+};
+
 export const applicableUpgrades = (leaderId: string, upgrades: readonly HeroUpgrade[]): HeroUpgradeKind[] => {
   const out: HeroUpgradeKind[] = [];
-  if (LEADER_UPGRADES[leaderId] && !hasUnique(upgrades)) out.push('unique');
+  if (uniqueOffered(leaderId) && LEADER_UPGRADES[leaderId] && !hasUnique(upgrades)) out.push('unique');
   out.push('attune');
   return out;
 };
@@ -177,7 +187,7 @@ export const applicableUpgrades = (leaderId: string, upgrades: readonly HeroUpgr
 /** Return a clone of `leader` with its hero power modified by its unique, if bought. */
 export const applyHeroUpgrades = (leader: Leader, upgrades: readonly HeroUpgrade[]): Leader => {
   const unique = LEADER_UPGRADES[leader.id];
-  if (!unique?.power || !hasUnique(upgrades)) return leader;
+  if (!unique?.power || !hasUnique(upgrades) || !leader.heroPower) return leader;
   const hp = unique.power(structuredClone(leader.heroPower));
   // The authored `text` describes the BASE power; once upgraded it would lie, so drop
   // it and let the UI derive an accurate line from `effects`.
@@ -429,7 +439,8 @@ export const heroStateMods = (leaderId: string, upgrades: readonly HeroUpgrade[]
 /** Apply `heroStateMods` to the player's side of an opening GameState (mutates). */
 export const applyHeroModsToState = (state: GameState, mods: HeroStateMods, seat: PlayerId = 0): void => {
   const me = state.players[seat];
-  for (const { element, amount } of mods.elementCapDeltas) me.elementCaps[element] += amount;
+  // Attunes now widen the single bank (element is kept on the upgrade but ignored).
+  for (const { amount } of mods.elementCapDeltas) me.bankCap += amount;
   // Cost discounts go on the PERSISTENT `costBase` — `costMods` is wiped at the first
   // turn-end, which would make a run-long discount (Naife's Environments) last one turn.
   if (Object.keys(mods.costMods).length > 0) {

@@ -31,16 +31,16 @@ describe('end-of-turn effects', () => {
     expect(u.hp).toBe(4);
   });
 
-  it('Producer queues generic energy for next turn, untouched by the per-element caps', () => {
+  it('Producer queues generic Manna for next turn and leaves the bank alone', () => {
     const s = blankState();
     place(s, 0, 'ground1', unit({ owner: 0, keywords: { producer: { amount: 2 } } }));
     const before = s.players[0].energy;
-    s.players[0].bank.fire = 1; // fire is at cap 2 — irrelevant to a Producer now
+    s.players[0].bank = 1;
     eot(s);
     // Queued, not added to the current pool: beginTurn would overwrite `energy` anyway.
     expect(s.players[0].energy).toBe(before);
     expect(s.players[0].energyNext).toBe(2); // full output, never clipped by a cap
-    expect(s.players[0].bank.fire).toBe(1); // banks are not touched
+    expect(s.players[0].bank).toBe(1); // the bank is not touched
   });
 
   it('Poison deals constant damage each turn and blocks stat gains', () => {

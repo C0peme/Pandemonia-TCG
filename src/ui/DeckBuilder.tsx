@@ -9,6 +9,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { ELEMENTS, CARD_ELEMENTS, RULES, type Element, type CardElement } from '@engine/constants';
 import { formatCost, ABILITY_INFO } from '@cards/abilities';
+import { bankRuleLines, bankSummary } from '@engine/bankAbilities';
 import { ElementRune, ELEMENT_SYMBOL } from '@ui/ElementRune';
 import type { Card, Deck, Keywords } from '@cards/schema';
 import { decodeDeck, deckToJson, encodeDeck } from '@cards/deckCodec';
@@ -460,7 +461,7 @@ function LeaderPick({ leaders, value, onChange }: { leaders: import('@cards/sche
         <select className="db__leadersel" value={value} onChange={(e) => onChange(e.target.value)}>
           {leaders.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>
-        {l && <span className="db__leaderskill muted">{l.heroPower.name} · caps {Object.entries(l.elementCaps).filter(([, n]) => n > 0).map(([el, n]) => `${el[0]!.toUpperCase()}${n}`).join(' ')}</span>}
+        {l && <span className="db__leaderskill muted" title={bankRuleLines(l.bank).join('\n')}>{bankSummary(l.bank)}{l.heroPower ? ` · ${l.heroPower.name}` : ''}</span>}
       </div>
     </div>
   );

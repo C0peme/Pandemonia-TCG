@@ -2197,3 +2197,24 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   color: #ffcf87;
   letter-spacing: .01em;
 }
+
+/* --- Manna bank (one per leader) ------------------------------------------------------ */
+.bankmeter { display: flex; flex-direction: column; gap: 5px; }
+.bankmeter__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.bankmeter__amt { font-family: var(--font-display); font-weight: 800; font-size: 15px; color: var(--text); }
+.bankmeter__cap { font-size: 11px; font-weight: 400; opacity: 0.6; }
+.bankmeter__bar {
+  position: relative; height: 10px; border-radius: 6px; overflow: hidden;
+  border: 1px solid #0b0806; background: linear-gradient(180deg, #16110b, #241d15);
+}
+.bankmeter__fill {
+  position: absolute; inset: 0 auto 0 0; width: var(--fill-pct, 0%);
+  background: linear-gradient(90deg, #6d4fd6, #b48cff); transition: width .25s ease;
+}
+.bankmeter--full .bankmeter__fill { background: linear-gradient(90deg, #c9a24a, #ffe08a); }
+.bankmeter__level { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; background: rgba(255,255,255,0.35); }
+.bankmeter__level--on { background: #fff; box-shadow: 0 0 4px #fff; }
+.bankmeter__rules { margin: 0; padding: 0; list-style: none; font-size: 11px; line-height: 1.3; color: #b8ae9c; }
+.bankmeter__rules li { margin: 1px 0; }
+.bankmeter__save { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text); cursor: pointer; }
+.card__pip--generic { font-size: 14px; color: #b48cff; }

@@ -150,11 +150,11 @@ describe('aggregateMods', () => {
 });
 
 describe('applyRelicsToState', () => {
-  it('raises element caps', () => {
+  it('raises the bank capacity (the element on a cap relic is ignored now)', () => {
     const state = initGame({ registry: base, decks, seed: 1 });
-    const before = state.players[0].elementCaps.fire;
+    const before = state.players[0].bankCap;
     applyRelicsToState(base, state, aggregateMods(['banked-reserves-fire']), 5);
-    expect(state.players[0].elementCaps.fire).toBe(before + 1);
+    expect(state.players[0].bankCap).toBe(before + 1);
   });
 
   it('draws extra opening cards', () => {
@@ -171,24 +171,22 @@ describe('applyRelicsToState', () => {
     expect(state.players[0].hand.some((c) => c.cardId === sigId)).toBe(true);
   });
 
-  it("Deep Cistern pre-banks in the leader's own element, clamped to the cap", () => {
+  it('Deep Cistern pre-banks Manna, clamped to the capacity', () => {
     const state = initGame({ registry: base, decks, seed: 1 });
-    const leaderEl = base.leaders.get(state.players[0].leaderId)!.element;
-    const cap = state.players[0].elementCaps[leaderEl];
-    applyRelicsToState(base, state, aggregateMods(['deep-cistern']), 5); // +2 in leader element
-    expect(state.players[0].bank[leaderEl]).toBe(Math.min(cap, 2));
+    const cap = state.players[0].bankCap;
+    applyRelicsToState(base, state, aggregateMods(['deep-cistern']), 5); // +2
+    expect(state.players[0].bank).toBe(Math.min(cap, 2));
   });
 
   it('start-bank never exceeds the (relic-boosted) element cap', () => {
     // World-Tree Seed banks 4; most caps are below 4, so it must clamp — and it must
     // clamp to the cap AFTER any reservoir raised it, since caps apply first.
     const state = initGame({ registry: base, decks, seed: 1 });
-    const leaderEl = base.leaders.get(state.players[0].leaderId)!.element;
-    const boostRelic = ({ fire: 'banked-reserves-fire', water: 'banked-reserves-water', nature: 'banked-reserves-nature', earth: 'banked-reserves-earth' } as const)[leaderEl];
-    applyRelicsToState(base, state, aggregateMods(['worldtree-seed', boostRelic]), 5);
-    const cap = state.players[0].elementCaps[leaderEl]; // already includes the +1
-    expect(state.players[0].bank[leaderEl]).toBe(Math.min(cap, 4));
-    expect(state.players[0].bank[leaderEl]).toBeLessThanOrEqual(cap);
+    state.players[0].bankCap = 2; // force the clamp
+    applyRelicsToState(base, state, aggregateMods(['worldtree-seed', 'banked-reserves-fire']), 5);
+    const cap = state.players[0].bankCap; // already includes the +1
+    expect(cap).toBe(3);
+    expect(state.players[0].bank).toBe(3);
   });
 
   it('grants a turn-1 energy burst on top of the round-1 energy', () => {

@@ -616,7 +616,7 @@ export function heroPowerValue(leader: any, lookup: Lookup = () => undefined): n
 export function heroPowerCost(leader: any): number {
   const power = leader?.heroPower;
   if (!power) return 0;
-  const pips = (power.cost?.elements ?? []).reduce((s: number, r: any) => s + num(r.amount), 0);
+  const pips = num(power.cost?.pips ?? 0);
   return num(power.cost?.energy) + pips + num(power.hpCost) * LEADER_HP_VALUE;
 }
 

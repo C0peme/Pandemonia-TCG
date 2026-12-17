@@ -11,17 +11,18 @@
  * forget, summon (a unit onto the board), conjure (a card into a hand). `custom` is a
  * placeholder for hand-coded effects.
  */
-import { ELEMENTS, LANES, type LaneId } from '@engine/constants';
+import { LANES, type LaneId } from '@engine/constants';
 import type { PlayerId, Lane } from '@engine/types';
 import type { Effect, UnitCard } from '@cards/schema';
 import type { Registry } from '@cards/registry';
 import type { TargetRef } from '@engine/actions';
 import { buffUnit, createUnitInstance, locateUnit, laneUnits, relocateUnit, vacateSlot } from '@engine/board';
 import { applyStatus, clearCleansableStatuses, isHarmfulStatus, wakeOnHit } from '@engine/status';
-import { damageLeader, findLeaderUnit, healLeader, healUnit, mitigate, setDamageTriggerHook, type DamageOpts } from '@engine/damage';
+import { damageLeader, healLeader, healUnit, mitigate, setDamageTriggerHook, type DamageOpts } from '@engine/damage';
 import { addCardToHand, millCards } from '@engine/hand';
 import { drawCard } from '@engine/draw';
 import type { GameEvent } from '@engine/events';
+import { fillBank, houseEdgeTarget, storeBank } from '@engine/bank';
 import { opponentOf, type GameState, type UnitInstance } from '@engine/types';
 
 const TARGETED: ReadonlySet<Effect['kind']> = new Set([
@@ -215,6 +216,7 @@ const applyOne = (
         poison: amount || undefined,
         sleepHeal: amount,
         shield: amount || 1,
+        ...(effect.noBankStore ? { noBankStore: true } : {}),
       }, events);
       return;
     }
@@ -237,35 +239,17 @@ const applyOne = (
     }
     case 'energy': {
       const recipient = effect.target === 'enemy' ? opponentOf(caster) : caster;
-      // chooseElement: bank the element the player picked (an `element` ref); otherwise
-      // fall back to the effect's fixed element.
-      const element =
-        effect.chooseElement && ref?.kind === 'element' ? ref.element : effect.element;
-      if (effect.chooseElement && !element) return { error: 'Cultivate requires an element choice' };
-      if (element) {
-        const p = s.players[recipient];
-        const room = p.elementCaps[element] - p.bank[element];
-        const add = Math.max(0, Math.min(amount, room));
-        if (add > 0) {
-          p.bank[element] += add;
-          events.push({ t: 'produce', player: recipient, element, amount: add });
-        }
-      } else {
-        s.players[recipient].energy += amount;
-      }
+      // An `element` (or a chosen one) used to bank into that element. With one bank, the
+      // Manna is STORED instead (so a leader's "when stored" rule fires); otherwise it is
+      // this turn's Manna.
+      if (effect.element || effect.chooseElement) storeBank(s, recipient, amount, events, registry);
+      else s.players[recipient].energy += amount;
       return;
     }
     case 'bankMax': {
-      // Fill every element bank to its cap. Reported as one `bank` event per element so the
-      // event log and the match-stats "banked" counter pick it up with no new plumbing.
+      // Fill the recipient's bank to its capacity (Stage 4).
       const recipient = effect.target === 'enemy' ? opponentOf(caster) : caster;
-      const p = s.players[recipient];
-      for (const el of ELEMENTS) {
-        const add = p.elementCaps[el] - p.bank[el];
-        if (add <= 0) continue;
-        p.bank[el] += add;
-        events.push({ t: 'bank', player: recipient, element: el, amount: add });
-      }
+      fillBank(s, recipient, events, registry);
       return;
     }
     case 'energyNext': {
@@ -478,7 +462,7 @@ export const processDeaths = (s: GameState, events: GameEvent[], killerIid?: str
           }
           u.dying = true; // guard against nested re-entry while the death trigger resolves
           if (u.keywords.kamikaze) runKamikaze(s, u, lane, events, killerIid, registry);
-          events.push({ t: 'unitDestroyed', iid: u.iid, cardId: u.cardId });
+          events.push({ t: 'unitDestroyed', iid: u.iid, cardId: u.cardId, owner: u.owner, ...(u.status.poisoned ? { poisoned: true } : {}) });
           laneObj[slot] = undefined;
           changed = true;
         }
@@ -730,6 +714,7 @@ export const fireBloodlust = (
   events: GameEvent[],
   registry?: Registry,
 ): void => {
+  events.push({ t: 'kill', killer: killer.iid, killerOwner: killer.owner, victim: victim.iid, victimOwner: victim.owner });
   const bl = killer.keywords.bloodlust;
   if (!bl) return;
   const times = victim.foundation ? 2 : 1;
@@ -770,15 +755,17 @@ export const applyEffects = (
       continue;
     }
     // `leaderUnit` scope auto-resolves to the caster's own leader-unit — no ref consumed.
+    // With no leader-unit (Ring Leader without Incarnate), it falls to the strongest unit,
+    // the same unit House Edge boosts.
     if (effect.target === 'leaderUnit') {
-      const lu = findLeaderUnit(s, caster);
+      const lu = houseEdgeTarget(s, caster);
       if (lu) {
         const r = applyOne(s, caster, effect, { kind: 'unit', iid: lu.iid }, lane, events, registry);
         if (r && 'error' in r) return r.error;
       }
       continue;
     }
-    const needsRef = TARGETED.has(effect.kind) || (effect.kind === 'energy' && effect.chooseElement);
+    const needsRef = TARGETED.has(effect.kind);
     const ref = needsRef ? targets[cursor++] : undefined;
     const result = applyOne(s, caster, effect, ref, lane, events, registry);
     if (result && 'error' in result) return result.error;

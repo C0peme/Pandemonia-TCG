@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { bankRuleLines, bankSummary } from '@engine/bankAbilities';
 import { useContent } from '@ui/useContent';
 import { MiniCard, type Detail } from '@ui/App';
 import { ELEMENT_SYMBOL } from '@ui/ElementRune';
@@ -30,7 +31,7 @@ export function LeaderPicker({ onDetail }: { onDetail: (d: Detail) => void }) {
           >
             <span className="advpicker__name">{ELEMENT_SYMBOL[l.element]} {l.name}</span>
             <span className="muted">❤ {l.hp} HP</span>
-            <span className="advpicker__power">↯ {l.heroPower.name}</span>
+            <span className="advpicker__power">⛁ {l.heroPower?.name ?? bankSummary(l.bank)}</span>
           </button>
         ))}
       </div>
@@ -38,8 +39,9 @@ export function LeaderPicker({ onDetail }: { onDetail: (d: Detail) => void }) {
         <div className="advpicker__preview">
           <h3>{ELEMENT_SYMBOL[selected.element]} {selected.name}</h3>
           <p className="muted">
-            ↯ <strong>{selected.heroPower.name}</strong>
-            {selected.heroPower.text ? ` — ${selected.heroPower.text}` : ''}
+            ⛁ <strong>{bankSummary(selected.bank)}</strong>
+            {bankRuleLines(selected.bank).map((line) => <span key={line}><br />{line}</span>)}
+            {selected.heroPower && <><br />↯ <strong>{selected.heroPower.name}</strong>{selected.heroPower.text ? ` — ${selected.heroPower.text}` : ''}</>}
           </p>
           <div className="advpicker__starter">
             {starter.map((cardId, i) => {

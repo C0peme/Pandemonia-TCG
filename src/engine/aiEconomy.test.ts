@@ -20,7 +20,7 @@ describe('AI understands the new economy', () => {
     const s = blankState({ round: 3 });
     withHand(s, 0, ['firebolt']);
     s.players[0].energy = 3;
-    s.players[0].bank = { fire: 0, water: 0, nature: 0, earth: 0 };
+    s.players[0].bank = 0;
     const def = starterRegistry.cards.get('firebolt')!;
     expect(canAfford(s.players[0], def.cost).ok).toBe(true);
     const legal = legalActions(starterRegistry, s).filter((a) => a.type === 'playSpell');
@@ -36,7 +36,7 @@ describe('AI understands the new economy', () => {
     const s = blankState({ round: 3 });
     withHand(s, 0, ['hypnotic-patterns']);
     s.players[0].energy = 0;
-    s.players[0].bank = { fire: 0, water: 1, nature: 0, earth: 0 };
+    s.players[0].bank = 1;
     // A target must exist or the spell generates no legal play, which would pass the
     // affordability assertion below while testing nothing.
     place(s, 1, 'ground1', unit({ owner: 1, attack: 1, hp: 2 }));
@@ -47,7 +47,7 @@ describe('AI understands the new economy', () => {
     const broke = blankState({ round: 3 });
     withHand(broke, 0, ['hypnotic-patterns']);
     broke.players[0].energy = 0;
-    broke.players[0].bank = { fire: 0, water: 0, nature: 0, earth: 0 };
+    broke.players[0].bank = 0;
     expect(canAfford(broke.players[0], def.cost).ok).toBe(false);
   });
 
@@ -55,11 +55,11 @@ describe('AI understands the new economy', () => {
     const s = blankState({ round: 3 });
     withHand(s, 0, ['hypnotic-patterns']);
     s.players[0].energy = 3;
-    s.players[0].bank = { fire: 0, water: 2, nature: 0, earth: 0 };
+    s.players[0].bank = 2;
     const play = legalActions(starterRegistry, s).find((a) => a.type === 'playSpell');
     if (!play) return;
     const after = applyAction(starterRegistry, s, play).state;
-    expect(after.players[0].bank.water).toBe(1); // pip came from the bank
+    expect(after.players[0].bank).toBe(1); // pip came from the bank
     expect(after.players[0].energy).toBe(3);     // generic untouched
   });
 
@@ -78,15 +78,15 @@ describe('AI understands the new economy', () => {
     expect(Array.isArray(queued)).toBe(true);
   });
 
-  it('banks leftover energy rather than wasting it', () => {
+  it('leftover Manna stores itself when the AI ends its turn', () => {
     const s = blankState({ round: 4 });
     withHand(s, 0, []);
     s.players[0].energy = 4;
     const actions = planTurn(starterRegistry, s);
-    const end = actions.find((a) => a.type === 'endTurn') as any;
+    const end = actions.find((a) => a.type === 'endTurn');
     expect(end).toBeDefined();
-    const banked = Object.values(end.bank ?? {}).reduce((x: number, y: any) => x + (y ?? 0), 0);
-    expect(banked).toBeGreaterThan(0); // leftover energy is lost otherwise
+    const after = applyAction(starterRegistry, s, end!).state;
+    expect(after.players[0].bank).toBe(4); // capacity 5 in the test kit
   });
 
   it('greedyAction stays well-defined with 0-energy cards in hand', () => {

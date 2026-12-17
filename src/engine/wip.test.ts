@@ -40,7 +40,7 @@ describe('WIP audit: cards that should already work', () => {
   it('Chain Spark: kills the target, then chains 1 to another enemy', () => {
     const s = blankState();
     s.players[0].energy = 5;
-    s.players[0].bank = { fire: 1, water: 0, nature: 0, earth: 0 };
+    s.players[0].bank = 1;
     s.players[0].hand = [{ iid: 'sp', cardId: 'chain-spark' }];
     // Primary target dies to the 2 damage; a second enemy takes the chained 1.
     place(s, 1, 'ground1', unit({ owner: 1, cardId: 'v0', attack: 1, hp: 2 }));
@@ -57,7 +57,7 @@ describe('WIP audit: cards that should already work', () => {
   it('Chain Spark: does NOT chain when the target survives', () => {
     const s = blankState();
     s.players[0].energy = 5;
-    s.players[0].bank = { fire: 1, water: 0, nature: 0, earth: 0 };
+    s.players[0].bank = 1;
     s.players[0].hand = [{ iid: 'sp', cardId: 'chain-spark' }];
     place(s, 1, 'ground1', unit({ owner: 1, cardId: 'v0', attack: 1, hp: 5 }));
     place(s, 1, 'ground2', unit({ owner: 1, cardId: 'v0', attack: 1, hp: 3 }));

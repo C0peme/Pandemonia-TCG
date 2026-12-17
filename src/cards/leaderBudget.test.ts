@@ -31,7 +31,6 @@ describe('leader budget', () => {
     const out: Record<string, LeaderRow> = {};
     for (const l of starterLeaders) {
       const sig = starterCards.find((c) => c.id === l.signatureCardId);
-      const caps = l.elementCaps as Record<string, number>;
       out[l.id] = {
         deck: deckFor[l.id] ?? '?',
         power: l.heroPower?.name ?? '-',
@@ -41,7 +40,7 @@ describe('leader budget', () => {
         sig: sig?.name ?? l.signatureCardId,
         sigId: l.signatureCardId,
         sigValue: sig ? +cardBudgetValue(sig, lookup).toFixed(2) : null,
-        caps: `f${caps.fire}/w${caps.water}/n${caps.nature}/e${caps.earth}`,
+        caps: `bank ${l.bank.capacity}${l.bank.ability ? ` ${l.bank.ability}` : ''}`,
       };
     }
     writeFileSync('leader-budget.json', JSON.stringify(out, null, 1));

@@ -121,10 +121,10 @@ const ELEMENT_NAME: Record<CardElement, string> = { fire: 'Fire', water: 'Water'
 /* Element glyphs now live in `@ui/ElementRune` (ELEMENT_SYMBOL / <ElementRune/>) — the old
    emoji ELEMENT_ICON map was removed once every call site moved to the carved rune sigils. */
 
-/** "3" or "5 + 2 Fire" or "4 + 1 Fire + 1 Nature". */
+/** "3" or "5 + 2 pips". */
 export const formatCost = (cost: Cost): string => {
-  const parts = (cost.elements ?? []).map((e) => `${e.amount} ${ELEMENT_NAME[e.type]}`);
-  return parts.length ? `${cost.energy} + ${parts.join(' + ')}` : `${cost.energy}`;
+  const pips = cost.pips ?? 0;
+  return pips ? `${cost.energy} + ${pips} pip${pips === 1 ? '' : 's'}` : `${cost.energy}`;
 };
 
 export { ELEMENT_NAME };

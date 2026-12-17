@@ -6,6 +6,9 @@ import { ELEMENT_NAME } from '@cards/abilities';
 export const ELEMENT_SYMBOL: Record<Element, string> = { fire: '△', water: '▽', nature: '✿', earth: '◆' };
 
 /** Neutral is a card class, not an element — a plain ring, deliberately unlike the four sigils. */
+/** One generic pip: elements are gone from costs (Manna system). */
+export const PIP_SYMBOL = '◈';
+
 export const CARD_ELEMENT_SYMBOL: Record<CardElement, string> = { ...ELEMENT_SYMBOL, neutral: '◇' };
 
 /**

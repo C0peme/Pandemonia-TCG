@@ -12,7 +12,6 @@ import type {
   Card,
   Cost,
   Effect,
-  ElementCaps,
   Keywords,
   Leader,
   OnHit,
@@ -20,6 +19,7 @@ import type {
   TargetScope,
 } from '@cards/schema';
 import { RULES } from '@engine/constants';
+import { BANK_ABILITIES, bankRuleLines, bankSummary } from '@engine/bankAbilities';
 import * as store from '@cards/store';
 import { useContent } from '@ui/useContent';
 import { cardBudgetValue, recommendedEnergy, recommendedPips, recommendedElements } from '@cards/budget';
@@ -92,7 +92,6 @@ const KW_LABEL: Partial<Record<keyof Keywords, string>> = {
 
 // --- The editor's working form (forgiving: numbers held as the values themselves) ---
 
-interface ElementCostEntry { type: Element; amount: number }
 
 interface Form {
   id: string; // empty for a brand-new card (id minted on save)
@@ -101,7 +100,7 @@ interface Form {
   element: CardElement;
   text: string;
   costEnergy: number;
-  costElements: ElementCostEntry[];
+  costPips: number;
   attack: number;
   hp: number;
   keywords: Keywords;
@@ -127,7 +126,7 @@ const blankForm = (type: CardType): Form => ({
   element: 'fire',
   text: '',
   costEnergy: 1,
-  costElements: [],
+  costPips: 0,
   attack: 1,
   hp: 1,
   keywords: {},
@@ -187,7 +186,7 @@ const formFromCard = (card: Card): Form => {
   f.element = card.element;
   f.text = card.text ?? '';
   f.costEnergy = card.cost.energy;
-  f.costElements = card.cost.elements ? card.cost.elements.map((e) => ({ type: e.type, amount: e.amount })) : [];
+  f.costPips = card.cost.pips ?? 0;
   if (card.type === 'unit') {
     f.attack = card.attack;
     f.hp = card.hp;
@@ -243,7 +242,7 @@ const compactEffect = (e: Effect): Effect => {
 
 const buildCost = (f: Form): Cost => {
   const cost: Cost = { energy: f.costEnergy };
-  if (f.costElements.length) cost.elements = f.costElements.map((e) => ({ type: e.type, amount: e.amount }));
+  if (f.costPips > 0) cost.pips = f.costPips;
   return cost;
 };
 
@@ -606,7 +605,7 @@ function StudioRow({ card, onEdit, onDup }: { card: Card; onEdit: () => void; on
 function LeaderCard({ leader, registry, onEdit }: { leader: Leader; registry: import('@cards/registry').Registry; onEdit: () => void }) {
   const overridden = store.isOverriddenLeader(leader.id);
   const sig = registry.cards.get(leader.signatureCardId);
-  const skillText = leader.heroPower.text ?? leader.heroPower.effects.map(effectLine).join('; ');
+  const skillText = leader.heroPower ? (leader.heroPower.text ?? leader.heroPower.effects.map(effectLine).join('; ')) : '';
 
   return (
     <div className={`leadercard leadercard--${leader.element}`}>
@@ -624,24 +623,24 @@ function LeaderCard({ leader, registry, onEdit }: { leader: Leader; registry: im
           <span className="leadercard__sig-unlock">Sig @ ≤15 HP</span>
         </div>
 
-        {/* Element banking caps */}
-        <div className="leadercard__caps">
-          {ELEMENTS.map((el) => (
-            <div key={el} className={`leadercard__cap leadercard__cap--${el}`}>
-              <span className="leadercard__cap-icon"><ElementRune element={el} size={15} /></span>
-              <span className="leadercard__cap-val">{leader.elementCaps[el]}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Hero power */}
+        {/* Bank */}
         <div className="leadercard__skill">
           <div className="leadercard__skill-head">
-            <span className="leadercard__skill-name">{leader.heroPower.name}</span>
-            <span className="leadercard__skill-cost" title={(leader.heroPower.cost.elements?.length ? 'Paid from the bank; repeatable' : 'Once per turn')}>↯{formatCost(leader.heroPower.cost)}{leader.heroPower.cost.elements?.length ? ' ↻' : ''}</span>
+            <span className="leadercard__skill-name">{bankSummary(leader.bank)}</span>
           </div>
-          <div className="leadercard__skill-text">{skillText}</div>
+          {bankRuleLines(leader.bank).map((line) => <div key={line} className="leadercard__skill-text">{line}</div>)}
         </div>
+
+        {/* Leader Skill (Adventure and custom leaders only) */}
+        {leader.heroPower && (
+          <div className="leadercard__skill">
+            <div className="leadercard__skill-head">
+              <span className="leadercard__skill-name">{leader.heroPower.name}</span>
+              <span className="leadercard__skill-cost" title={(leader.heroPower.cost.pips ? 'Pips paid from the bank; repeatable' : 'Once per turn')}>↯{formatCost(leader.heroPower.cost)}{leader.heroPower.cost.pips ? ' ↻' : ''}</span>
+            </div>
+            <div className="leadercard__skill-text">{skillText}</div>
+          </div>
+        )}
 
         {/* Signature card */}
         <div className="leadercard__sigcard">
@@ -734,29 +733,6 @@ function StatModFields({ value, onChange }: { value: StatMod; onChange: (v: Stat
 
 // =============================================================================
 
-function ElementCostEditor({ value, onChange }: { value: ElementCostEntry[]; onChange: (v: ElementCostEntry[]) => void }) {
-  const add = () => onChange([...value, { type: 'fire', amount: 1 }]);
-  const remove = (i: number) => onChange(value.filter((_, j) => j !== i));
-  const update = (i: number, patch: Partial<ElementCostEntry>) =>
-    onChange(value.map((e, j) => (j === i ? { ...e, ...patch } : e)));
-  return (
-    <div className="elemcost">
-      <div className="elemcost__head">
-        <span className="muted" style={{ fontSize: 12 }}>Element costs (banked)</span>
-        <button onClick={add}>+ Add element cost</button>
-      </div>
-      {value.map((e, i) => (
-        <div key={i} className="elemcost__row">
-          <Sel label="Type" value={e.type} options={ELEMENTS} onChange={(v) => update(i, { type: v })} />
-          <Num label="Amount" value={e.amount} min={1} onChange={(n) => update(i, { amount: Math.max(1, n) })} />
-          <button className="btn-cancel" onClick={() => remove(i)}>✕</button>
-        </div>
-      ))}
-      {value.length === 0 && <p className="muted" style={{ fontSize: 12, margin: '2px 0' }}>None — generic energy only.</p>}
-    </div>
-  );
-}
-
 /**
  * Auto cost calculator panel: shows the card's estimated budget value, the suggested
  * energy cost (net of element pips), and a button to apply it to the Energy field.
@@ -786,14 +762,9 @@ function CostEstimate({
       <span className="muted">→ suggested energy: <strong>{estimate.energy}</strong></span>
       <span
         className="muted"
-        title="One pip per ability, charged in that ABILITY's element (see the ability->element map in docs/card-creation-guide.txt) — so a Fire body with Taunt pays an Earth pip. Off-element abilities make a card expensive for the wrong leader, never uncastable: generic energy covers any shortfall."
+        title="One pip per ability. Pips are paid from the bank first; Manna covers any shortfall."
       >
-        · suggested pips:{' '}
-        <strong>
-          {estimate.elements.length
-            ? estimate.elements.map((e) => `${e.amount}${e.type[0]!.toUpperCase()}`).join(' + ')
-            : estimate.pips}
-        </strong>
+        · suggested pips: <strong>{estimate.pips}</strong>
       </span>
       <button type="button" onClick={() => onApply(estimate.energy)} disabled={matches}>
         {matches ? '✓ Energy matches' : `Apply ${estimate.energy} energy`}
@@ -926,9 +897,9 @@ function CardEditor({ initial, isEditExisting, onClose }: { initial: Form; isEdi
             <Sel label="Element" value={f.element} options={CARD_ELEMENTS} onChange={(v) => set('element', v)} />
           </div>
           <div className="fldrow">
-            <Num label="Energy cost" value={f.costEnergy} min={0} onChange={(n) => set('costEnergy', n)} />
+            <Num label="Manna cost" value={f.costEnergy} min={0} onChange={(n) => set('costEnergy', n)} />
+            <Num label="Pips (bank first)" value={f.costPips} min={0} onChange={(n) => set('costPips', Math.max(0, Math.min(6, n)))} />
           </div>
-          <ElementCostEditor value={f.costElements} onChange={(v) => set('costElements', v)} />
           <Text label="Rules text (optional)" value={f.text} onChange={(v) => set('text', v)} area />
         </Section>
 
@@ -1498,38 +1469,17 @@ function EffectRow({ effect, onChange, onRemove, hideRemove }: { effect: Effect;
 
 const ELEMENTS_ALL = ['fire', 'water', 'nature', 'earth'] as const;
 
-function ElementCapsEditor({ value, onChange }: { value: ElementCaps; onChange: (v: ElementCaps) => void }) {
-  const total = value.fire + value.water + value.nature + value.earth;
-  const ok = total === RULES.ELEMENT_CAP_TOTAL;
-  return (
-    <div>
-      <div className="fldrow">
-        {ELEMENTS_ALL.map((el) => (
-          <Num
-            key={el}
-            label={el[0]!.toUpperCase() + el.slice(1)}
-            value={value[el]}
-            min={RULES.ELEMENT_CAP_MIN}
-            onChange={(n) => onChange({ ...value, [el]: Math.min(RULES.ELEMENT_CAP_MAX, Math.max(RULES.ELEMENT_CAP_MIN, n)) })}
-          />
-        ))}
-      </div>
-      <p className={ok ? 'muted' : 'errmsg'} style={{ fontSize: 12, margin: '2px 0' }}>
-        Total: {total} / {RULES.ELEMENT_CAP_TOTAL} (each 1–{RULES.ELEMENT_CAP_MAX}, must sum to {RULES.ELEMENT_CAP_TOTAL})
-      </p>
-    </div>
-  );
-}
-
 interface LeaderForm {
   id: string;
   name: string;
   element: typeof ELEMENTS_ALL[number];
-  elementCaps: ElementCaps;
+  bankCapacity: number;
+  bankAbility: string;
+  hasSkill: boolean;
   heroPowerName: string;
   heroPowerText: string;
   heroPowerCostEnergy: number;
-  heroPowerCostElements: ElementCostEntry[];
+  heroPowerCostPips: number;
   heroPowerHpCost: number;
   heroPowerEffects: Effect[];
   signatureCardId: string;
@@ -1540,15 +1490,15 @@ const leaderToForm = (l: Leader): LeaderForm => ({
   id: l.id,
   name: l.name,
   element: l.element as typeof ELEMENTS_ALL[number],
-  elementCaps: { ...l.elementCaps },
-  heroPowerName: l.heroPower.name,
-  heroPowerText: l.heroPower.text ?? '',
-  heroPowerCostEnergy: l.heroPower.cost.energy,
-  heroPowerCostElements: l.heroPower.cost.elements
-    ? l.heroPower.cost.elements.map((e) => ({ type: e.type as typeof ELEMENTS_ALL[number], amount: e.amount }))
-    : [],
-  heroPowerHpCost: l.heroPower.hpCost ?? 0,
-  heroPowerEffects: structuredClone(l.heroPower.effects),
+  bankCapacity: l.bank.capacity,
+  bankAbility: l.bank.ability ?? '',
+  hasSkill: Boolean(l.heroPower),
+  heroPowerName: l.heroPower?.name ?? 'Leader Skill',
+  heroPowerText: l.heroPower?.text ?? '',
+  heroPowerCostEnergy: l.heroPower?.cost.energy ?? 1,
+  heroPowerCostPips: l.heroPower?.cost.pips ?? 0,
+  heroPowerHpCost: l.heroPower?.hpCost ?? 0,
+  heroPowerEffects: structuredClone(l.heroPower?.effects ?? []),
   signatureCardId: l.signatureCardId,
   leaderUnitCardId: l.leaderUnitCardId ?? '',
 });
@@ -1563,19 +1513,21 @@ function LeaderEditor({ leader, onClose }: { leader: Leader; onClose: () => void
 
   const save = () => {
     const cost: Cost = { energy: f.heroPowerCostEnergy };
-    if (f.heroPowerCostElements.length) cost.elements = f.heroPowerCostElements;
+    if (f.heroPowerCostPips > 0) cost.pips = f.heroPowerCostPips;
     const data = {
       id: f.id,
       name: f.name,
       element: f.element,
-      elementCaps: f.elementCaps,
-      heroPower: {
-        name: f.heroPowerName,
-        cost,
-        ...(f.heroPowerHpCost > 0 ? { hpCost: f.heroPowerHpCost } : {}),
-        effects: f.heroPowerEffects,
-        ...(f.heroPowerText.trim() ? { text: f.heroPowerText.trim() } : {}),
-      },
+      bank: { capacity: f.bankCapacity, ...(f.bankAbility ? { ability: f.bankAbility } : {}) },
+      ...(f.hasSkill ? {
+        heroPower: {
+          name: f.heroPowerName,
+          cost,
+          ...(f.heroPowerHpCost > 0 ? { hpCost: f.heroPowerHpCost } : {}),
+          effects: f.heroPowerEffects,
+          ...(f.heroPowerText.trim() ? { text: f.heroPowerText.trim() } : {}),
+        },
+      } : {}),
       signatureCardId: f.signatureCardId,
       ...(f.leaderUnitCardId ? { leaderUnitCardId: f.leaderUnitCardId } : {}),
     };
@@ -1606,26 +1558,37 @@ function LeaderEditor({ leader, onClose }: { leader: Leader; onClose: () => void
       </section>
 
       <section className="editor__section">
-        <h4>Element Caps</h4>
+        <h4>Bank</h4>
         <p className="muted" style={{ marginTop: 0, fontSize: 12 }}>
-          How many of each element can be banked. Must total {RULES.ELEMENT_CAP_TOTAL}, each value {RULES.ELEMENT_CAP_MIN}–{RULES.ELEMENT_CAP_MAX}.
+          Unspent Manna stores here at the end of your turn, up to the capacity. The ability is the
+          leader's bank rules (stored, held and full or burst effects).
         </p>
-        <ElementCapsEditor value={f.elementCaps} onChange={(v) => set('elementCaps', v)} />
+        <div className="fldrow">
+          <Num label="Capacity" value={f.bankCapacity} min={1} onChange={(n) => set('bankCapacity', Math.max(1, Math.min(30, n)))} />
+          <Sel label="Bank ability" value={f.bankAbility} options={['', ...Object.keys(BANK_ABILITIES)]} onChange={(v) => set('bankAbility', v)} />
+        </div>
+        {bankRuleLines({ ability: f.bankAbility }).map((line) => <p key={line} className="muted" style={{ fontSize: 12, margin: '2px 0' }}>{line}</p>)}
       </section>
 
       <section className="editor__section">
-        <h4>Hero Power (Leader Skill)</h4>
+        <h4>Leader Skill (optional)</h4>
+        <label className="fld" style={{ flexDirection: 'row', gap: 6 }}>
+          <input type="checkbox" checked={f.hasSkill} onChange={(e) => set('hasSkill', e.target.checked)} />
+          <span>This leader has a Leader Skill button (the 13 standard leaders use their bank instead)</span>
+        </label>
+        {f.hasSkill && <>
         <div className="fldrow">
           <Text label="Skill name" value={f.heroPowerName} onChange={(v) => set('heroPowerName', v)} />
-          <Num label="Energy cost" value={f.heroPowerCostEnergy} min={0} onChange={(n) => set('heroPowerCostEnergy', n)} />
+          <Num label="Manna cost" value={f.heroPowerCostEnergy} min={0} onChange={(n) => set('heroPowerCostEnergy', n)} />
+          <Num label="Pips (bank only)" value={f.heroPowerCostPips} min={0} onChange={(n) => set('heroPowerCostPips', Math.max(0, Math.min(6, n)))} />
           <Num label="HP cost (optional)" value={f.heroPowerHpCost} min={0} onChange={(n) => set('heroPowerHpCost', n)} />
         </div>
-        <ElementCostEditor value={f.heroPowerCostElements} onChange={(v) => set('heroPowerCostElements', v)} />
         <Text label="Rules text (optional)" value={f.heroPowerText} onChange={(v) => set('heroPowerText', v)} area />
         <div style={{ marginTop: 8 }}>
           <div className="subhead">Effects</div>
           <EffectsEditor effects={f.heroPowerEffects} onChange={(v) => set('heroPowerEffects', v)} />
         </div>
+        </>}
       </section>
 
       <section className="editor__section">

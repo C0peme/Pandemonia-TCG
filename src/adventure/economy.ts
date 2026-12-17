@@ -79,7 +79,7 @@ export const attuneCost = (ownedAttunes: number): number => ECON.TRAIN_BASE + EC
 
 export const round5 = (n: number): number => Math.round(n / 5) * 5;
 
-const totalPips = (card: Card): number => (card.cost.elements ?? []).reduce((sum, e) => sum + e.amount, 0);
+const totalPips = (card: Card): number => card.cost.pips ?? 0;
 
 /** Coin price to buy `card` from a store, for a run led by a `leaderElement` leader. */
 export const buyPrice = (card: Card, leaderElement: Element, mods?: EconMods): number => {

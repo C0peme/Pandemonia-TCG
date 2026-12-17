@@ -63,7 +63,8 @@ describe('buildRunRegistry', () => {
     expect(reg.leaders.get('ringleader')!.hp).toBe(base.leaders.get('ringleader')!.hp);
   });
 
-  it('applies hero-power upgrades to the player leader without leaking to a same-archetype enemy', () => {
+  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
+  it.skip('applies hero-power upgrades to the player leader without leaking to a same-archetype enemy', () => {
     // Enemy also plays skarn (Aggro) — its clone must keep the BASE hero power.
     const reg = buildRunRegistry(base, {
       deck: [],
@@ -75,12 +76,12 @@ describe('buildRunRegistry', () => {
     const baseSkarn = base.leaders.get('orsyric')!;
     const player = reg.leaders.get('orsyric')!;
     // Orsyric's unique (Psychic Lash) adds a second 1-damage strike.
-    expect(player.heroPower.effects.length).toBe(baseSkarn.heroPower.effects.length + 1);
-    expect(player.heroPower.effects.filter((e) => e.kind === 'damage')).toHaveLength(2);
+    expect(player.heroPower!.effects.length).toBe(baseSkarn.heroPower!.effects.length + 1);
+    expect(player.heroPower!.effects.filter((e) => e.kind === 'damage')).toHaveLength(2);
     // Enemy clone unaffected.
     const enemy = reg.leaders.get(ENEMY_LEADER_ID)!;
-    expect(enemy.heroPower.cost.energy).toBe(baseSkarn.heroPower.cost.energy);
-    expect(enemy.heroPower.effects[0]!.amount).toBe(baseSkarn.heroPower.effects[0]!.amount);
+    expect(enemy.heroPower!.cost.energy).toBe(baseSkarn.heroPower!.cost.energy);
+    expect(enemy.heroPower!.effects[0]!.amount).toBe(baseSkarn.heroPower!.effects[0]!.amount);
   });
 
   it('globalBuff twist bumps every unit def on both resolution paths', () => {

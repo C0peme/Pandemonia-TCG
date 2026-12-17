@@ -22,7 +22,7 @@
  * `resolveCombat` (both RNG-free for plays and combat), so planning never disturbs the live
  * RNG — the eventual real `endTurn` reproduces the same draw.
  */
-import { ELEMENTS, LANES, type Element, type LaneId } from '@engine/constants';
+import { LANES, type LaneId } from '@engine/constants';
 import type { Registry } from '@cards/registry';
 import type { Action } from '@engine/actions';
 import { applyAction, legalActions } from '@engine/engine';
@@ -391,32 +391,22 @@ const deckValue = (W: EvalWeights, cards: number): number => {
  *    1-energy skills cost it roughly that much (leftover energy only ever banked as surplus).
  */
 const bankValue = (W: EvalWeights, registry: Registry, p: GameState['players'][PlayerId]): number => {
-  let v = 0;
+  // One bank now: every pip in hand wants one banked Manna (shortfall comes from Manna).
+  let handDemand = 0;
+  for (const inst of p.hand) handDemand += registry.cards.get(inst.cardId)?.cost.pips ?? 0;
   const leader = registry.leaders.get(p.leaderId);
-  const fuel = leader ? skillPips(leader.heroPower) : {};
-  for (const el of ELEMENTS) {
-    let handDemand = 0;
-    for (const inst of p.hand) {
-      const def = registry.cards.get(inst.cardId);
-      for (const req of def?.cost.elements ?? []) if (req.type === el) handDemand += req.amount;
-    }
-    const banked = p.bank[el];
-    const spentNow = Math.min(banked, handDemand);
-    v += spentNow * W.bank;
-
-    const surplus = banked - spentNow;
-    if (surplus <= 0) continue;
-    if (fuel[el]) {
-      v += surplus * W.bankFuture; // all of it fuels the skill, whatever the deck wants
-      continue;
-    }
-    let deckDemand = 0;
-    for (const inst of p.deck) {
-      const def = registry.cards.get(inst.cardId);
-      for (const req of def?.cost.elements ?? []) if (req.type === el) deckDemand += req.amount;
-    }
-    if (deckDemand > 0) v += Math.min(surplus, deckDemand) * W.bankFuture;
-  }
+  const fuel = leader?.heroPower ? skillPips(leader.heroPower) : 0;
+  const banked = p.bank;
+  const spentNow = Math.min(banked, handDemand);
+  let v = spentNow * W.bank;
+  const surplus = banked - spentNow;
+  if (surplus <= 0) return v;
+  if (fuel > 0) return v + surplus * W.bankFuture; // fuels a pip skill (Adventure house leader)
+  let deckDemand = 0;
+  for (const inst of p.deck) deckDemand += registry.cards.get(inst.cardId)?.cost.pips ?? 0;
+  // Bank levels and bursts make banked Manna worth something on its own, even past card demand.
+  const ability = p.bankAbility ? 1 : 0;
+  v += Math.min(surplus, deckDemand) * W.bankFuture + Math.max(0, surplus - deckDemand) * W.bankFuture * 0.5 * ability;
   return v;
 };
 
@@ -735,16 +725,8 @@ const handSynergyValue = (W: EvalWeights, registry: Registry, state: GameState, 
     for (const e of u.endOfTurn ?? []) {
       const amount = e.amount ?? 0;
       if ((e.kind !== 'energyNext' && e.kind !== 'energy') || amount <= 0) continue;
-      let demand = 0;
-      for (const inst of player.hand) {
-        const def = registry.cards.get(inst.cardId);
-        for (const req of def?.cost.elements ?? []) {
-          // An element the player has already banked is covered; only the shortfall needs energy.
-          if (!e.element || req.type === e.element) {
-            demand += Math.max(0, req.amount - player.bank[req.type]);
-          }
-        }
-      }
+      let demand = -player.bank; // banked Manna already covers that many pips
+      for (const inst of player.hand) demand += registry.cards.get(inst.cardId)?.cost.pips ?? 0;
       if (demand > 0) v += Math.min(amount, demand) * W.engineHorizon * W.bank * 0.3;
     }
   }
@@ -884,67 +866,7 @@ const planSnipers = (state: GameState): Partial<Record<string, LaneId>> => {
 };
 
 /**
- * Distribute `leftover` energy into element banks. Leftover energy is lost if not banked, so
- * we always bank ALL of it, preferring the elements that most need it: first what the hand
- * needs THIS turn (`handDemand`), then what the rest of the deck will want (`deckDemand`, so
- * the AI pre-banks toward a not-yet-drawn Titan instead of mana-screwing itself), then any
- * remaining room as pure overflow (free — banked energy never hurts).
- */
-const distributeBank = (
-  state: GameState,
-  leftover: number,
-  handDemand: Record<Element, number>,
-  deckDemand: Record<Element, number>,
-  skillDemand: Record<Element, number>,
-): Partial<Record<Element, number>> => {
-  const p = state.players[state.active];
-  const applied: Partial<Record<Element, number>> = {};
-  const room = (el: Element): number => p.elementCaps[el] - p.bank[el] - (applied[el] ?? 0);
-  const fillBy = (weight: (el: Element) => number): void => {
-    const order = [...ELEMENTS].sort((a, b) => weight(b) - weight(a));
-    for (const el of order) {
-      if (leftover <= 0) break;
-      if (weight(el) <= 0) continue;
-      const take = Math.min(leftover, room(el));
-      if (take > 0) {
-        applied[el] = (applied[el] ?? 0) + take;
-        leftover -= take;
-      }
-    }
-  };
-  fillBy((el) => handDemand[el]); // 1. cards in hand, this turn
-  fillBy((el) => skillDemand[el]); // 2. the Leader Skill's element: always "in hand", bank-only
-  fillBy((el) => deckDemand[el]); // 3. cards still in the deck, future turns
-  fillBy(() => 1); // 4. overflow anywhere with room (otherwise the energy is lost)
-  return applied;
-};
-
-/** Banking with the registry available, so element-cost demand can be read from card defs. */
-const computeBank = (registry: Registry, state: GameState): Partial<Record<Element, number>> | undefined => {
-  const p = state.players[state.active];
-  if (p.energy <= 0) return undefined;
-  const handDemand: Record<Element, number> = { fire: 0, water: 0, nature: 0, earth: 0 };
-  const deckDemand: Record<Element, number> = { fire: 0, water: 0, nature: 0, earth: 0 };
-  for (const inst of p.hand) {
-    const def = registry.cards.get(inst.cardId);
-    for (const req of def?.cost.elements ?? []) handDemand[req.type] += Math.max(0, req.amount - p.bank[req.type]);
-  }
-  for (const inst of p.deck) {
-    const def = registry.cards.get(inst.cardId);
-    for (const req of def?.cost.elements ?? []) deckDemand[req.type] += req.amount;
-  }
-  // An elemental Leader Skill can ONLY be paid from the bank, and repeats, so its element
-  // wants filling to the cap. Without this the AI banked by card pips alone and simply never
-  // had the fuel to cast its skill.
-  const skillDemand: Record<Element, number> = { fire: 0, water: 0, nature: 0, earth: 0 };
-  const leader = registry.leaders.get(p.leaderId);
-  for (const el of Object.keys(leader ? skillPips(leader.heroPower) : {}) as Element[]) skillDemand[el] = p.elementCaps[el];
-  const applied = distributeBank(state, p.energy, handDemand, deckDemand, skillDemand);
-  return Object.keys(applied).length ? applied : undefined;
-};
-
-/**
- * Compute the choice bundle for committing `endTurn`: banking of leftover energy and sniper
+ * Compute the choice bundle for committing `endTurn`: sniper
  * target lanes. End-of-turn movers are NOT included — they were folded into auto-resolved
  * `endOfTurn` move effects by `expandKeywordEffects`, so the engine relocates them itself.
  * Pure; reads only the current state.
@@ -952,11 +874,10 @@ const computeBank = (registry: Registry, state: GameState): Partial<Record<Eleme
 export const endTurnChoices = (
   registry: Registry,
   state: GameState,
-): { bank?: Partial<Record<Element, number>>; sniperChoices?: Partial<Record<string, LaneId>> } => {
-  const bank = computeBank(registry, state);
+): { sniperChoices?: Partial<Record<string, LaneId>> } => {
+  void registry; // leftover Manna now stores into the bank on its own
   const sniperChoices = planSnipers(state);
   return {
-    ...(bank && Object.keys(bank).length ? { bank } : {}),
     ...(Object.keys(sniperChoices).length ? { sniperChoices } : {}),
   };
 };
@@ -1103,8 +1024,8 @@ const maxPlausibleDamage = (registry: Registry, state: GameState): number => {
     }
   }
   const leader = registry.leaders.get(p.leaderId);
-  if (leader) {
-    // Repeatable (elemental) skills count once per cast the bank can pay for.
+  if (leader?.heroPower) {
+    // Repeatable (pip) skills count once per cast the bank can pay for.
     const casts = skillCastsAvailable(p, leader.heroPower);
     for (const e of leader.heroPower.effects) if (e.kind === 'damage' && e.amount) dmg += e.amount * casts;
   }

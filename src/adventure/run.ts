@@ -14,7 +14,7 @@ import { buyPrice, sellPrice, rollStoreOffer, rollRewardCard, rollRewardChoices,
 import { RULES } from '@engine/constants';
 import { rollEnhanceOffer, canApply, applyEnhance } from '@adventure/enhance';
 import { aggregateMods, rollRelicChoices } from '@adventure/relics';
-import { LEADER_UPGRADES, SIGNATURE_UPGRADES, hasUnique } from '@adventure/hero';
+import { LEADER_UPGRADES, SIGNATURE_UPGRADES, hasUnique, uniqueOffered } from '@adventure/hero';
 import { relicById } from '@adventure/data/relics';
 import { eventForNode } from '@adventure/data/events';
 import { COPPER_MECH_HP } from '@adventure/data/copperMech';
@@ -179,7 +179,7 @@ export const resolveCombat = (run: RunState, registry: Registry, won: boolean, p
  */
 const bossUnlock = (run: RunState, kind: MapNode['kind']): 'unique' | 'signature' | undefined => {
   if (kind !== 'boss') return undefined;
-  if (run.act === 1 && LEADER_UPGRADES[run.leaderId] && !hasUnique(run.heroUpgrades)) return 'unique';
+  if (run.act === 1 && uniqueOffered(run.leaderId) && LEADER_UPGRADES[run.leaderId] && !hasUnique(run.heroUpgrades)) return 'unique';
   if (run.act === 2 && SIGNATURE_UPGRADES[run.leaderId] && !run.signatureBuff) return 'signature';
   return undefined;
 };

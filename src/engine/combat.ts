@@ -146,7 +146,7 @@ const dealSingleHit = (
   if (!ignore && target.keywords.spike) {
     const spike = target.keywords.spike;
     dealUnitDamage(s, source, spike, { raw: true }, events, registry, () =>
-      events.push({ t: 'spike', attacker: source.iid, defender: target.iid, amount: spike }),
+      events.push({ t: 'spike', attacker: source.iid, defender: target.iid, amount: spike, owner: target.owner }),
     );
   }
 };
@@ -182,6 +182,7 @@ const hitLeader = (s: GameState, source: UnitInstance, defender: PlayerId, event
   for (let i = 0; i < strikes; i++) {
     if (source.hp <= 0) break;
     damageLeader(s, defender, source.attack, events, registry);
+    if (source.attack > 0) events.push({ t: 'unitHitLeader', iid: source.iid, owner: source.owner, amount: source.attack });
   }
 };
 

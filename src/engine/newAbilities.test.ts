@@ -63,17 +63,18 @@ describe('Forget effect (deck mill)', () => {
 });
 
 describe('Energy chooseElement (Golun Cultivate)', () => {
-  it('banks the player-chosen element', () => {
+  it('stores into the one bank, whatever element is picked', () => {
     const s = blankState();
-    const before = s.players[0].bank.fire;
+    s.players[0].bank = 4;
     run(s, [{ kind: 'energy', amount: 2, chooseElement: true }], [{ kind: 'element', element: 'fire' }]);
-    expect(s.players[0].bank.fire).toBe(Math.min(before + 2, s.players[0].elementCaps.fire));
+    expect(s.players[0].bank).toBe(5); // capped at capacity 5
   });
 
-  it('errors when no element is chosen', () => {
+  it('needs no element choice any more', () => {
     const s = blankState();
     const { err } = run(s, [{ kind: 'energy', amount: 2, chooseElement: true }], []);
-    expect(err).toBeTruthy();
+    expect(err).toBeFalsy();
+    expect(s.players[0].bank).toBe(2);
   });
 });
 

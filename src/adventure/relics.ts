@@ -102,16 +102,12 @@ export const applyRelicsToState = (registry: Registry, state: GameState, mods: A
   const me = state.players[PLAYER];
 
   // Element caps (applied first, so pre-banked energy below respects a boosted cap).
-  for (const { element, amount } of mods.elementCapDeltas) me.elementCaps[element] += amount;
+  // There is one bank now, so an element on a cap relic or start-bank relic is ignored.
+  for (const { amount } of mods.elementCapDeltas) me.bankCap += amount;
 
-  // Pre-banked element energy. `'leader'` resolves to the leader's own element, and the
-  // total is clamped to that element's (possibly relic-boosted) cap.
-  const leaderElement = registry.leaders.get(me.leaderId)?.element;
-  for (const { element, amount } of mods.startBanks) {
-    const el = element === 'leader' ? leaderElement : element;
-    if (!el) continue;
-    me.bank[el] = Math.min(me.elementCaps[el], me.bank[el] + amount);
-  }
+  // Pre-banked Manna, clamped to the (possibly relic-boosted) capacity.
+  void registry;
+  for (const { amount } of mods.startBanks) me.bank = Math.min(me.bankCap, me.bank + amount);
 
   // Persistent cost discounts → costBase (survives turn-end, unlike costMods).
   const cr = mods.costReduction;

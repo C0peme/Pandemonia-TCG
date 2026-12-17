@@ -6,8 +6,7 @@ import { rollEnhanceOffer, canApply } from '@adventure/enhance';
 import { ownedCardDef } from '@adventure/runRegistry';
 import { attuneCost } from '@adventure/economy';
 import { aggregateMods } from '@adventure/relics';
-import { ELEMENT_SYMBOL } from '@ui/ElementRune';
-import { ELEMENTS } from '@engine/constants';
+import type { Element } from '@engine/constants';
 import * as adv from '@adventure/store';
 
 type Choice = 'buff' | 'attune';
@@ -71,27 +70,28 @@ export function EnhanceView({ run, nodeId, onDetail }: { run: RunState; nodeId: 
           ) : (
             <>
               <p className="muted">
-                Permanently raise one element's banking cap by 1.
+                Permanently raise your bank's capacity by 1.
                 {run.coins < aCost && ' — you cannot afford this.'}
               </p>
               <div className="advpanel__grid">
-                {ELEMENTS.map((el) => {
-                  const owned = run.heroUpgrades.filter((u) => u.kind === 'attune' && u.element === el).length;
-                  const base = registry.leaders.get(run.leaderId)?.elementCaps[el] ?? 0;
-                  const cap = base + owned;
+                {(() => {
+                  const leader = registry.leaders.get(run.leaderId);
+                  const el = (leader?.element ?? 'fire') as Element;
+                  const owned = run.heroUpgrades.filter((u) => u.kind === 'attune').length;
+                  const cap = (leader?.bank.capacity ?? 0) + owned;
                   return (
-                    <div key={el} className="advshop__slot">
+                    <div className="advshop__slot">
                       <div className="advtrain__opt">
-                        <span className="advtrain__icon">{ELEMENT_SYMBOL[el]}</span>
-                        <span className="advtrain__label">Attune · {el}</span>
-                        <span className="advtrain__desc muted">Banking cap {cap} → {cap + 1}.</span>
+                        <span className="advtrain__icon">⛁</span>
+                        <span className="advtrain__label">Attune</span>
+                        <span className="advtrain__desc muted">Bank capacity {cap} → {cap + 1}.</span>
                       </div>
                       <button className="advshop__buy" disabled={run.coins < aCost} onClick={() => adv.enhanceAttune(el)}>
                         Attune · ⊙ {aCost}
                       </button>
                     </div>
                   );
-                })}
+                })()}
               </div>
             </>
           )}
