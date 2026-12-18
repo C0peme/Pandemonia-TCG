@@ -131,8 +131,8 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
   },
   shellStep: {
     id: 'shellStep',
-    stored: { name: 'Shell Step', text: 'For every 6 stored, move an enemy unit you choose to another lane (not Water), at most once a turn.' },
-    burst: { name: 'Every Engraving', spend: 'all', text: 'When full: spends all 6. Deal 2 damage to each enemy unit in a lane you choose.' },
+    stored: { name: 'Shell Step', text: 'For every 6 stored, move an enemy unit you choose to another lane, Water included, at most once a turn.' },
+    burst: { name: 'Every Engraving', spend: 'all', text: 'When full: spends all 5. Every drowning enemy unit takes 2 damage.' },
   },
   /** Copper Mech, Adventure's house leader. */
   copperHoard: {

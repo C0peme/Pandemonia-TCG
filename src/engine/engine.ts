@@ -423,7 +423,6 @@ const resolvePending = (registry: Registry, state: GameState, targetIid: string 
   const events: GameEvent[] = [];
   if (pc.kind === 'move') {
     if (!toLane) return err(state, 'Move requires a destination lane');
-    if (pc.noWater && toLane === 'water') return err(state, `${pc.label ?? 'This move'} can't move a unit into Water`);
     const error = relocateUnit(registry, draft, loc, toLane, events);
     if (error) return err(state, error);
   } else if (pc.kind === 'status') {
@@ -880,7 +879,7 @@ const pendingActions = (state: GameState): Action[] => {
     : [...unitsOnSide(state, 0), ...unitsOnSide(state, 1)];
   for (const u of pool) {
     if (u.iid === pc.excludeIid) continue;
-    if (pc.kind === 'move') for (const lane of LANES) if (!(pc.noWater && lane === 'water')) out.push({ type: 'resolvePending', targetIid: u.iid, toLane: lane });
+    if (pc.kind === 'move') for (const lane of LANES) out.push({ type: 'resolvePending', targetIid: u.iid, toLane: lane });
     else out.push({ type: 'resolvePending', targetIid: u.iid });
   }
   return out;

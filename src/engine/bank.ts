@@ -91,17 +91,16 @@ export const storeBank = (
     pl.bankTally -= forget * 3;
     if (forget > 0) millCards(s, opponentOf(p), forget, events);
   } else if (pl.bankAbility === 'shellStep') {
-    // Shell Step: every 6 stored moves an enemy unit of Naife's choosing to another lane,
-    // at most once a turn. Balance, Dec 17-18 metas: Lane Control won 92 to 97% at every 2 and
-    // 85 to 96% at every 3 or 4. The lever study showed the moves, not Every Engraving's
-    // damage, carry the deck (a 1-damage Engraving still won 88%).
+    // Shell Step: every 6 stored moves an enemy unit of Naife's choosing to another lane
+    // (Water too: drowning them is his thing), at most once a turn. Balance, Dec 17-18 metas:
+    // every 2, uncapped, won 92 to 97%; every 4 with the Water-only Engraving still 76%.
     pl.bankTally = (pl.bankTally ?? 0) + add;
     while (pl.bankTally >= 6) {
       pl.bankTally -= 6;
       if (pl.bankStepTurn === s.turn) continue;
       if (unitsOf(s, opponentOf(p)).length === 0) continue;
       pl.bankStepTurn = s.turn;
-      queueChoice(s, { player: p, sourceIid: `bank:${p}`, kind: 'move', scope: 'enemy', noWater: true, label: 'Shell Step' });
+      queueChoice(s, { player: p, sourceIid: `bank:${p}`, kind: 'move', scope: 'enemy', label: 'Shell Step' });
     }
   }
   checkBurst(s, p, events, registry);
@@ -219,9 +218,11 @@ export const checkBurst = (s: GameState, p: PlayerId, events: GameEvent[], regis
       return true;
     }
     case 'shellStep': {
+      // Every Engraving: the drowning enemies take 2. (Balance, Dec 18: 2 to any lane of his
+      // choosing, on top of Shell Step's pushes, won 82 to 95%.)
       if (!enemies.length) return false;
       spend(s, p, cost, events, burst.name);
-      queueChoice(s, { player: p, sourceIid: `bank:${p}`, kind: 'laneDamage', amount: 2, scope: 'enemy', label: 'Every Engraving' });
+      damageDrowning(s, p, 2, events, registry);
       return true;
     }
     default:
@@ -394,7 +395,16 @@ export const fillBank = (s: GameState, p: PlayerId, events: GameEvent[], registr
   storeBank(s, p, pl.bankCap - pl.bank, events, registry);
 };
 
-/** Damage every enemy body in `lane` (Every Engraving). */
+/** Damage every drowning enemy body (Every Engraving). */
+const damageDrowning = (s: GameState, p: PlayerId, amount: number, events: GameEvent[], registry?: Registry): void => {
+  const fx: Effect[] = [{ kind: 'damage', amount, target: 'enemy' }];
+  for (const u of unitsOf(s, opponentOf(p)).filter((x) => x.status.drowning)) {
+    applyEffects(s, p, fx, [{ kind: 'unit', iid: u.iid }], undefined, events, registry);
+  }
+  processDeaths(s, events, undefined, registry);
+};
+
+/** Damage every enemy body in `lane` (a lane-damage choice). */
 export const damageEnemyLane = (
   s: GameState,
   p: PlayerId,

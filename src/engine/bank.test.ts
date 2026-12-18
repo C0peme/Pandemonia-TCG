@@ -40,7 +40,7 @@ describe('the bank', () => {
     const caps = Object.fromEntries([...reg.leaders.values()].map((l) => [l.id, l.bank.capacity]));
     expect(caps).toEqual({
       kedou: 4, cleath: 6, orsyric: 3, aleph: 3, phantom: 4, screyera: 5, ringleader: 5,
-      corpselock: 8, johnpork: 6, autopus: 6, eksana: 6, noctua: 6, naife: 6,
+      corpselock: 8, johnpork: 6, autopus: 6, eksana: 6, noctua: 6, naife: 5,
     });
   });
 
@@ -304,29 +304,27 @@ describe('Noctua: Gather and Artificer\'s Echo', () => {
 });
 
 describe('Naife: Shell Step and Every Engraving', () => {
-  it('every 6 stored asks to move an enemy unit, once a turn; when full, deals 2 to a chosen enemy lane', () => {
+  it('every 6 stored moves an enemy unit, Water included; when full, every drowning enemy takes 2', () => {
     const s = seated('naife');
-    s.players[0].bank = 4;
+    s.players[0].bank = 3;
     s.players[0].bankTally = 4;
     s.players[0].energy = 2;
-    place(s, 1, 'ground1', unit({ owner: 1, attack: 0, hp: 5 }));
+    place(s, 1, 'ground1', unit({ owner: 1, attack: 2, hp: 5 }));
+    place(s, 1, 'water', unit({ owner: 1, attack: 0, hp: 2 }));
+    s.players[1].lanes.water.front!.status.drowning = true;
     s.round = 1; // no combat, so the end of turn is just the store
     const { state } = act(s, { type: 'endTurn' });
-    // Storing 2 filled the bank and made 6 counted: one Shell Step and the Every Engraving burst wait.
-    expect(state.active).toBe(0);
-    expect(state.endingTurn).toBe(true);
-    const kinds = state.pending!.map((p) => p.kind);
-    expect(kinds).toEqual(['move', 'laneDamage']);
-    let cur = state;
-    const foe = cur.players[1].lanes.ground1.front!.iid;
-    // Shell Step can't push a unit into Water, and no legal action offers it.
-    expect(applyAction(reg, cur, { type: 'resolvePending', targetIid: foe, toLane: 'water' }).events.some((e) => e.t === 'error')).toBe(true);
-    expect(legalActions(reg, cur).some((x) => x.type === 'resolvePending' && x.toLane === 'water')).toBe(false);
-    cur = act(cur, { type: 'resolvePending', targetIid: foe, toLane: 'ground2' }).state;
-    cur = act(cur, { type: 'resolvePending', toLane: 'ground2' }).state;
-    expect(cur.players[1].lanes.ground2.front?.hp).toBe(3);
-    expect(cur.active).toBe(1); // the end of the turn finished once the choices were made
-    expect(cur.endingTurn).toBeFalsy();
+    // Storing 2 filled the bank (Every Engraving fired) and made 6 counted (one Shell Step).
+    expect(state.players[0].bank).toBe(0);
+    expect(state.players[1].lanes.water.front).toBeUndefined(); // the drowning 2-health unit died
+    expect(state.players[1].lanes.ground1.front!.hp).toBe(5);
+    expect(state.pending!.map((p) => p.kind)).toEqual(['move']);
+    const foe = state.players[1].lanes.ground1.front!.iid;
+    expect(legalActions(reg, state).some((x) => x.type === 'resolvePending' && x.toLane === 'water')).toBe(true);
+    const cur = act(state, { type: 'resolvePending', targetIid: foe, toLane: 'water' }).state;
+    expect(cur.players[1].lanes.water.front?.iid).toBe(foe);
+    expect(cur.players[1].lanes.water.front?.status.drowning).toBeTruthy();
+    expect(cur.active).toBe(1);
   });
 });
 

@@ -250,8 +250,6 @@ export interface PendingChoice {
   excludeIid?: string;
   /** The status doesn't feed Phantom's bank (her own Mask Flip). */
   noBankStore?: boolean;
-  /** A move that may not land in Water (Shell Step: a forced swim drowned the unit). */
-  noWater?: boolean;
   /** Label for the UI (the bank rule's name). */
   label?: string;
 }

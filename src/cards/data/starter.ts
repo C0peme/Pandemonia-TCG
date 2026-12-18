@@ -334,7 +334,7 @@ const rawLeaders = [
   { id: 'autopus', name: 'Autopus', element: 'nature', bank: { capacity: 6, ability: 'techtacles' }, signatureCardId: 'sig-swarm-call' }, // Swarm
   { id: 'eksana', name: 'Eksana', element: 'earth', bank: { capacity: 6, ability: 'bounty' }, signatureCardId: 'sig-thornburst' }, // Attrition
   { id: 'noctua', name: 'Noctua', element: 'nature', bank: { capacity: 6, ability: 'gather' }, signatureCardId: 'sig-ascension' }, // Snowball
-  { id: 'naife', name: 'Naife', element: 'water', bank: { capacity: 6, ability: 'shellStep' }, signatureCardId: 'sig-pathmaker' }, // Lane Control
+  { id: 'naife', name: 'Naife', element: 'water', bank: { capacity: 5, ability: 'shellStep' }, signatureCardId: 'sig-pathmaker' }, // Lane Control
 ];
 
 export const starterCards: Card[] = rawCards.map(parseCard);
