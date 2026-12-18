@@ -86,7 +86,7 @@ describe('AI understands the new economy', () => {
     const end = actions.find((a) => a.type === 'endTurn');
     expect(end).toBeDefined();
     const after = applyAction(starterRegistry, s, end!).state;
-    expect(after.players[0].bank).toBe(4); // capacity 5 in the test kit
+    expect(after.players[0].bank).toBe(2); // at most 2 leftover Manna goes in
   });
 
   it('greedyAction stays well-defined with 0-energy cards in hand', () => {

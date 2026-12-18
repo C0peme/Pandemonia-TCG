@@ -159,8 +159,10 @@ export interface PlayerState {
   bankSave?: boolean;
   /** `state.turn` on which this leader's once-a-turn burst last fired (Orsyric's Overload). */
   bankBurstTurn?: number;
-  /** Manna stored toward the next Shell Step (Naife: every 2 stored moves an enemy). */
+  /** Manna stored toward the next Shell Step or Hydra forget (every 2 stored). */
   bankTally?: number;
+  /** `state.turn` on which Naife's once-a-turn Shell Step last moved a unit. */
+  bankStepTurn?: number;
   /** Aleph's Perfectionist: the next unit or Foundation this player plays has double stats. */
   doubleNext?: boolean;
   hand: CardInstance[];

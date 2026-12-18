@@ -59,6 +59,14 @@ const queueChoice = (s: GameState, choice: PendingChoice): void => {
   else (s.deferred ??= []).push(choice);
 };
 
+/**
+ * Most unspent Manna that flows into the bank at the end of a turn (a balance dial; the
+ * direction doc has no limit). Dec 17 meta: with no limit, Manna growing each round refilled
+ * the small burst banks every turn, so Phantom, Naife and John Pork fired every turn and won
+ * 80 to 95% of games. Stores from leader rules (Banked Heat, Psychic Whip, ...) are not limited.
+ */
+export const BANK_LEFTOVER_MAX = 2;
+
 /** Store `n` Manna into `p`'s bank. Returns how much went in (the rest is lost). */
 export const storeBank = (
   s: GameState,
@@ -76,14 +84,22 @@ export const storeBank = (
 
   // "When stored" rules that fire per Manna going in.
   if (pl.bankAbility === 'hydraFeeds') {
-    // The Hydra feeds: each Manna stored makes the opponent forget 1 card.
-    millCards(s, opponentOf(p), add, events);
-  } else if (pl.bankAbility === 'shellStep') {
-    // Shell Step: every 2 stored moves an enemy unit of Naife's choosing to another lane.
+    // The Hydra feeds: every 3 Manna stored makes the opponent forget 1 card.
+    // (Balance, Dec 17 meta: 1 per Manna decked every opponent by turn 22 to 33.)
     pl.bankTally = (pl.bankTally ?? 0) + add;
-    while (pl.bankTally >= 2) {
-      pl.bankTally -= 2;
+    const forget = Math.floor(pl.bankTally / 3);
+    pl.bankTally -= forget * 3;
+    if (forget > 0) millCards(s, opponentOf(p), forget, events);
+  } else if (pl.bankAbility === 'shellStep') {
+    // Shell Step: every 6 stored moves an enemy unit of Naife's choosing to another lane
+    // (Water too: drowning them is his thing), at most once a turn. Balance, Dec 17-18 metas:
+    // every 2, uncapped, won 92 to 97%; every 4 with the Water-only Engraving still 76%.
+    pl.bankTally = (pl.bankTally ?? 0) + add;
+    while (pl.bankTally >= 6) {
+      pl.bankTally -= 6;
+      if (pl.bankStepTurn === s.turn) continue;
       if (unitsOf(s, opponentOf(p)).length === 0) continue;
+      pl.bankStepTurn = s.turn;
       queueChoice(s, { player: p, sourceIid: `bank:${p}`, kind: 'move', scope: 'enemy', label: 'Shell Step' });
     }
   }
@@ -147,7 +163,7 @@ export const checkBurst = (s: GameState, p: PlayerId, events: GameEvent[], regis
     case 'bankedHeat': {
       if (!enemies.length) return false;
       spend(s, p, cost, events, burst.name);
-      applyEffects(s, p, [{ kind: 'applyStatus', status: 'burn', amount: 1, target: 'all-enemy' }], [], undefined, events, registry);
+      applyEffects(s, p, [{ kind: 'applyStatus', status: 'burn', amount: 3, target: 'all-enemy' }], [], undefined, events, registry);
       return true;
     }
     case 'adoration': {
@@ -155,7 +171,7 @@ export const checkBurst = (s: GameState, p: PlayerId, events: GameEvent[], regis
       spend(s, p, cost, events, burst.name);
       const src = `bank:${p}`;
       queueChoice(s, { player: p, sourceIid: src, kind: 'status', status: 'sleep', scope: 'enemy', noBankStore: true, label: 'Mask Flip: Sleep' });
-      queueChoice(s, { player: p, sourceIid: src, kind: 'status', status: 'freeze', scope: 'enemy', noBankStore: true, label: 'Mask Flip: Freeze' });
+      // (Balance, Dec 18 meta: Sleep plus a Freeze on another unit won 76% at bank 4.)
       return true;
     }
     case 'perfectionist': {
@@ -198,13 +214,15 @@ export const checkBurst = (s: GameState, p: PlayerId, events: GameEvent[], regis
     case 'bounty': {
       if (!enemies.length) return false;
       spend(s, p, cost, events, burst.name);
-      applyEffects(s, p, [{ kind: 'debuff', stat: { attack: 1 }, target: 'all-enemy' }], [], undefined, events, registry);
+      applyEffects(s, p, [{ kind: 'debuff', stat: { attack: 1, hp: 1 }, target: 'all-enemy' }], [], undefined, events, registry);
       return true;
     }
     case 'shellStep': {
+      // Every Engraving: the drowning enemies take 2. (Balance, Dec 18: 2 to any lane of his
+      // choosing, on top of Shell Step's pushes, won 82 to 95%.)
       if (!enemies.length) return false;
       spend(s, p, cost, events, burst.name);
-      queueChoice(s, { player: p, sourceIid: `bank:${p}`, kind: 'laneDamage', amount: 3, scope: 'enemy', label: 'Every Engraving' });
+      damageDrowning(s, p, 2, events, registry);
       return true;
     }
     default:
@@ -309,7 +327,8 @@ export const refreshBankAuras = (s: GameState): void => {
       for (const u of units) if (u.bankAura) setAura(u, {});
     }
     // Artificer's Echo is read by buffUnit through this flag.
-    const echo = pl.bankAbility === 'gather' && pl.bank >= 3;
+    // (Balance, Dec 19 meta: at 2, his pip cards kept dipping the bank below the level; 40%.)
+    const echo = pl.bankAbility === 'gather' && pl.bank >= 1;
     for (const u of units) {
       if (echo) u.bankEcho = true;
       else delete u.bankEcho;
@@ -328,16 +347,24 @@ export const bankEndOfTurn = (s: GameState, p: PlayerId, events: GameEvent[], re
     if (n > 0) storeBank(s, p, n, events, registry);
   }
   if (pl.bankAbility === 'grindstone' && pl.bank >= pl.bankCap) {
-    // Repair and Sharpen: the most damaged unit gets Shield 1.
+    // Repair and Sharpen: the most damaged unit gets Shield 1...
     let worst: UnitInstance | undefined;
     for (const u of bodiesOf(s, p)) {
       const dmg = u.maxHp - u.hp;
       if (dmg > 0 && (!worst || dmg > worst.maxHp - worst.hp)) worst = u;
     }
-    if (worst) applyStatus(worst, 'shield', { shield: 1 }, events);
+    // ...and +1 attack for good. (Balance, Dec 18 meta: health alone won 41%; +1 attack for
+    // every unit at 5 stored, or while full, won 72%.)
+    if (worst) {
+      applyStatus(worst, 'shield', { shield: 1 }, events);
+      addAttack(worst, 1);
+    }
   }
-  // Leftover Manna: whatever doesn't fit is lost.
-  if (pl.energy > 0) storeBank(s, p, pl.energy, events, registry);
+  // Leftover Manna: at most BANK_LEFTOVER_MAX goes in; the rest, and whatever doesn't fit, is lost.
+  // A bank that pays full costs (Corpselock's) takes all of it. (Balance, Dec 19 meta: with the
+  // 2 limit, Ramp won 40%.)
+  const leftoverMax = bankAbilityOf(pl)?.paysAll ? Infinity : BANK_LEFTOVER_MAX;
+  if (pl.energy > 0) storeBank(s, p, Math.min(pl.energy, leftoverMax), events, registry);
   pl.energy = 0;
 };
 
@@ -377,7 +404,16 @@ export const fillBank = (s: GameState, p: PlayerId, events: GameEvent[], registr
   storeBank(s, p, pl.bankCap - pl.bank, events, registry);
 };
 
-/** Damage every enemy body in `lane` (Every Engraving). */
+/** Damage every drowning enemy body (Every Engraving). */
+const damageDrowning = (s: GameState, p: PlayerId, amount: number, events: GameEvent[], registry?: Registry): void => {
+  const fx: Effect[] = [{ kind: 'damage', amount, target: 'enemy' }];
+  for (const u of unitsOf(s, opponentOf(p)).filter((x) => x.status.drowning)) {
+    applyEffects(s, p, fx, [{ kind: 'unit', iid: u.iid }], undefined, events, registry);
+  }
+  processDeaths(s, events, undefined, registry);
+};
+
+/** Damage every enemy body in `lane` (a lane-damage choice). */
 export const damageEnemyLane = (
   s: GameState,
   p: PlayerId,

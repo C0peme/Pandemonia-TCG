@@ -426,7 +426,8 @@ const resolvePending = (registry: Registry, state: GameState, targetIid: string 
     const error = relocateUnit(registry, draft, loc, toLane, events);
     if (error) return err(state, error);
   } else if (pc.kind === 'status') {
-    // Mask Flip: Sleep one enemy, then Freeze ANOTHER (the next queued half is told which).
+    // A status choice (Mask Flip's Sleep). A second queued status half from the same source is
+    // told to pick ANOTHER unit.
     const fx: Effect[] = [{ kind: 'applyStatus', status: pc.status ?? 'sleep', target: 'enemy', ...(pc.noBankStore ? { noBankStore: true } : {}) }];
     const error = applyEffects(draft, pc.player, fx, [{ kind: 'unit', iid: targetIid }], undefined, events, registry);
     if (error) return err(state, error);

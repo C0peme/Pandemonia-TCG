@@ -181,7 +181,7 @@ describe('endTurnChoices', () => {
     const choices = endTurnChoices(testRegistry, s);
     expect(choices).not.toHaveProperty('bank');
     const after = applyAction(testRegistry, s, { type: 'endTurn', ...choices }).state;
-    expect(after.players[0].bank).toBe(3);
+    expect(after.players[0].bank).toBe(2); // at most 2 leftover Manna goes in
   });
 
   it('aims a sniper at a lane it can kill into', () => {

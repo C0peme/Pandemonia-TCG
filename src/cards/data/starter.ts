@@ -251,19 +251,19 @@ const rawCards = [
   { id: 'siege-platform', name: 'Siege Platform', element: 'fire', text: 'Grants Strike Through.', tags: [], wip: false, type: 'foundation', cost: { energy: 6, pips: 2 }, attack: 2, hp: 4, keywords: {}, grants: { keywords: { strikeThrough: true } } },
   { id: 'forked-mount', name: 'Forked Mount', element: 'nature', text: 'Grants Branch Shot.', tags: [], wip: false, type: 'foundation', cost: { energy: 7, pips: 2 }, attack: 2, hp: 4, keywords: {}, grants: { keywords: { branchShot: true } } },
   { id: 'undertow-base', name: 'Undertow Base', element: 'water', text: 'Grants Pierce.', tags: [], wip: false, type: 'foundation', cost: { energy: 6, pips: 2 }, attack: 2, hp: 4, keywords: {}, grants: { keywords: { pierce: true } } },
-  { id: 'whetstone-altar', name: 'Whetstone Altar', element: 'earth', text: 'Grants Lethal.', tags: [], wip: false, type: 'foundation', cost: { energy: 8, pips: 2 }, attack: 2, hp: 4, keywords: {}, grants: { keywords: { lethal: true } } },
+  { id: 'whetstone-altar', name: 'Whetstone Altar', element: 'earth', text: 'Grants Lethal.', tags: [], wip: false, type: 'foundation', cost: { energy: 5, pips: 2 }, attack: 2, hp: 4, keywords: {}, grants: { keywords: { lethal: true } } },
   { id: 'springboard', name: 'Springboard', element: 'fire', text: 'Grants Battle Ready and +1/0.', tags: [], wip: false, type: 'foundation', cost: { energy: 5, pips: 2 }, attack: 2, hp: 3, keywords: {}, grants: { keywords: { battleReady: true } } },
   { id: 'twin-perch', name: 'Twin Perch', element: 'water', text: 'Grants Double Team.', tags: [], wip: false, type: 'foundation', cost: { energy: 5, pips: 2 }, attack: 2, hp: 4, keywords: {}, grants: { keywords: { doubleTeam: true } } },
   { id: 'roost-nest', name: 'Roost Nest', element: 'nature', text: 'Grants Airborne.', tags: [], wip: false, type: 'foundation', cost: { energy: 4, pips: 2 }, attack: 2, hp: 3, keywords: {}, grants: { keywords: { airborne: true } } },
   { id: 'tidal-dock', name: 'Tidal Dock', element: 'water', text: 'Grants Aquatic and +0/+1.', tags: [], wip: false, type: 'foundation', cost: { energy: 3, pips: 1 }, attack: 2, hp: 3, keywords: {}, grants: { keywords: { aquatic: true } } },
   { id: 'reactive-plating', name: 'Reactive Plating', element: 'earth', text: 'Grants Polish: +1/0 when hit.', tags: [], wip: false, type: 'foundation', cost: { energy: 5, pips: 2 }, attack: 2, hp: 4, keywords: {}, grants: { keywords: { polish: { stat: { attack: 1, hp: 0 } } } } },
   { id: 'rally-banner', name: 'Rally Banner', element: 'nature', text: 'Grants Bloodlust: +1/+1 per kill.', tags: [], wip: false, type: 'foundation', cost: { energy: 6, pips: 2 }, attack: 2, hp: 4, keywords: {}, grants: { keywords: { bloodlust: { buff: { attack: 1, hp: 1 } } } } },
-  { id: 'fertile-mound', name: 'Fertile Mound', element: 'nature', text: 'Grants Growth: +1/+1 per turn.', tags: [], wip: false, type: 'foundation', cost: { energy: 8, pips: 2 }, attack: 2, hp: 4, keywords: {}, grants: { keywords: { growth: { attack: 1, hp: 1 } } } },
+  { id: 'fertile-mound', name: 'Fertile Mound', element: 'nature', text: 'Grants Growth: +1/+1 per turn.', tags: [], wip: false, type: 'foundation', cost: { energy: 5, pips: 2 }, attack: 2, hp: 4, keywords: {}, grants: { keywords: { growth: { attack: 1, hp: 1 } } } },
   { id: 'mana-geyser', name: 'Mana Geyser', element: 'nature', text: 'Grants Producer: 1 energy/turn.', tags: [], wip: false, type: 'foundation', cost: { energy: 3, pips: 2 }, attack: 1, hp: 4, keywords: { producer: { amount: 1 } }, grants: { endOfTurn: [{ kind: 'energyNext', amount: 1 }] } },
   { id: 'phylactery', name: 'Phylactery', element: 'earth', text: 'Grants Zombified.', tags: [], wip: false, type: 'foundation', cost: { energy: 6, pips: 2 }, attack: 2, hp: 4, keywords: {}, grants: { keywords: { zombified: true } } },
   { id: 'venom-gland', name: 'Venom Gland', element: 'nature', text: 'Grants On-hit Poison.', tags: [], wip: false, type: 'foundation', cost: { energy: 2, pips: 3 }, attack: 2, hp: 3, keywords: {}, onHit: { poison: true }, grants: { onHit: { poison: true } } },
   { id: 'ember-anvil', name: 'Ember Anvil', element: 'fire', text: 'Grants On-hit Burn 1.', tags: [], wip: false, type: 'foundation', cost: { energy: 2, pips: 3 }, attack: 2, hp: 3, keywords: {}, onHit: { burn: 1 }, grants: { onHit: { burn: 1 } } },
-  { id: 'twin-fang-mount', name: 'Twin Fang Mount', element: 'earth', text: 'Grants Double Strike.', tags: [], wip: false, type: 'foundation', cost: { energy: 7, pips: 2 }, attack: 2, hp: 4, keywords: {}, grants: { keywords: { doubleStrike: true } } },
+  { id: 'twin-fang-mount', name: 'Twin Fang Mount', element: 'earth', text: 'Grants Double Strike.', tags: [], wip: false, type: 'foundation', cost: { energy: 5, pips: 2 }, attack: 2, hp: 4, keywords: {}, grants: { keywords: { doubleStrike: true } } },
   { id: 'lifewell-base', name: 'Lifewell Base', element: 'nature', text: 'Grants +0/+2 and Healer: heal an ally 1/turn.', tags: [], wip: false, type: 'foundation', cost: { energy: 4, pips: 1 }, attack: 2, hp: 4, keywords: {}, grants: { endOfTurn: [{ kind: 'heal', amount: 1, target: 'ally' }] } },
   { id: 'crows-nest', name: 'Crow\'s Nest', element: 'fire', text: 'Heights only. All units gain Strike Through.', tags: [], wip: false, type: 'environment', cost: { energy: 2, pips: 1 }, lanes: ['heights'], effects: [{ kind: 'custom', note: 'All units gain Strike Through' }], grantKeywords: { strikeThrough: true } },
   { id: 'thornfield', name: 'Thornfield', element: 'earth', text: 'All units gain Spike 1.', tags: [], wip: false, type: 'environment', cost: { energy: 1, pips: 1 }, lanes: [], effects: [{ kind: 'custom', note: 'All units gain Spike 1' }], grantKeywords: { spike: 1 } },
@@ -304,7 +304,7 @@ const rawCards = [
   { id: 'sig-oblivion', name: 'Happy Hour', element: 'water', text: 'Signature: expel every enemy unit to the opponent\'s hand (overflowing it).', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'expel', target: 'all-enemy' }] },
   { id: 'sig-swarm-call', name: '8Bits', element: 'nature', text: 'Signature: summon a Techtacle (Lethal, True Shield, Airborne) in every lane.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'summon', cardId: 'critter-elite', lane: 'heights' }, { kind: 'summon', cardId: 'critter-elite', lane: 'ground1' }, { kind: 'summon', cardId: 'critter-elite', lane: 'ground2' }, { kind: 'summon', cardId: 'critter-elite', lane: 'water' }] },
   { id: 'sig-thornburst', name: 'Swift Kill', element: 'earth', text: 'Signature: deal 5 to an enemy; on a kill, chain 4, 3, 2… to the next-weakest enemy.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'damage', amount: 5, target: 'enemy', chainDiminish: true }] },
-  { id: 'sig-equalize', name: 'Reflections of Omniscience', element: 'nature', text: 'Signature: reduce every enemy unit by -2/-2.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'debuff', target: 'all-enemy', stat: { attack: 2, hp: 2 } }] },
+  { id: 'sig-equalize', name: 'Reflections of Omniscience', element: 'nature', text: 'Signature: reduce every enemy unit by -3/-3.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'debuff', target: 'all-enemy', stat: { attack: 3, hp: 3 } }] },
   { id: 'sig-keystone', name: 'Fortune Foretold', element: 'earth', text: 'Signature Foundation: grants +1/+2, Taunt, Tough 1 and Spike 2 to the unit above it.', tags: ['signature'], wip: false, type: 'foundation', cost: { energy: 0 }, attack: 3, hp: 5, keywords: {}, grants: { keywords: { taunt: true, spike: 2, tough: 1 } } }, // Text corrected +1/+3 -> +1/+2 (Copers 2026-09-19): registry.ts derives the stat grant as floor(attack/2)/floor(hp/2) for every foundation, so this 3/5 body always granted +1/+2 — the text was wrong by 1 HP, not the numbers. Copers chose to fix the text rather than buff the number, since Combo is already the field's strongest deck.
   { id: 'sig-ascension', name: 'Death Goddess\' Will', element: 'nature', text: 'Signature Foundation: grants Immunity, Zombified and Growth +2/+2 to the unit above it.', tags: ['signature'], wip: false, type: 'foundation', cost: { energy: 0 }, attack: 3, hp: 4, keywords: {}, grants: { keywords: { immunity: true, zombified: true, growth: { attack: 2, hp: 2 } } } },
   { id: 'sig-pathmaker', name: 'Guardian of Ruins', element: 'water', text: 'Signature: give an ally Immunity and Pierce. All environments cost 0 energy this turn. Conjure a Tundra.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'buff', target: 'ally', keywords: { immunity: true, pierce: true } }, { kind: 'costMod', amount: -99, cardType: 'environment' }, { kind: 'conjure', target: 'self', cardId: 'tundra' }] },
@@ -322,19 +322,19 @@ const rawLeaders = [
   // its rules (when stored / held level / when full), hand-coded in engine/bank.ts with their
   // text in engine/bankAbilities.ts. Capacities are the Dec 17 balance numbers.
   // `element` is kept as a tint and for Adventure's store pricing; it has no rules meaning.
-  { id: 'kedou', name: 'Kedou', element: 'fire', bank: { capacity: 5, ability: 'bankedHeat' }, signatureCardId: 'sig-pyre-bloom' }, // DoT
+  { id: 'kedou', name: 'Kedou', element: 'fire', bank: { capacity: 4, ability: 'bankedHeat' }, signatureCardId: 'sig-pyre-bloom' }, // DoT
   { id: 'cleath', name: 'Cleath', element: 'earth', bank: { capacity: 6, ability: 'grindstone' }, signatureCardId: 'sig-living-mountain' }, // Stall
   { id: 'orsyric', name: 'Orsyric', element: 'fire', bank: { capacity: 3, ability: 'psychicWhip' }, signatureCardId: 'sig-final-charge' }, // Aggro
-  { id: 'aleph', name: 'Aleph', element: 'nature', bank: { capacity: 6, ability: 'perfectionist' }, signatureCardId: 'sig-equalize' }, // Midrange
+  { id: 'aleph', name: 'Aleph', element: 'nature', bank: { capacity: 3, ability: 'perfectionist' }, signatureCardId: 'sig-equalize' }, // Midrange
   { id: 'phantom', name: 'Phantom', element: 'water', bank: { capacity: 4, ability: 'adoration' }, signatureCardId: 'sig-deep-freeze' }, // Control
   { id: 'screyera', name: 'Screyera', element: 'earth', bank: { capacity: 5, ability: 'watchfulEye' }, signatureCardId: 'sig-keystone' }, // Combo
-  { id: 'ringleader', name: 'Ring Leader', element: 'nature', bank: { capacity: 6, ability: 'houseEdge' }, signatureCardId: 'sig-incarnate', leaderUnitCardId: 'ringleader-avatar' }, // Guardian — the leader-unit is an optional deck card
+  { id: 'ringleader', name: 'Ring Leader', element: 'nature', bank: { capacity: 5, ability: 'houseEdge' }, signatureCardId: 'sig-incarnate', leaderUnitCardId: 'ringleader-avatar' }, // Guardian — the leader-unit is an optional deck card
   { id: 'corpselock', name: 'Corpselock', element: 'nature', bank: { capacity: 8, ability: 'spreadingCancer' }, signatureCardId: 'sig-overflow' }, // Ramp — his bank pays full costs
-  { id: 'johnpork', name: 'John Pork', element: 'water', bank: { capacity: 5, ability: 'hydraFeeds' }, signatureCardId: 'sig-oblivion' }, // Deck Out
+  { id: 'johnpork', name: 'John Pork', element: 'water', bank: { capacity: 6, ability: 'hydraFeeds' }, signatureCardId: 'sig-oblivion' }, // Deck Out
   { id: 'autopus', name: 'Autopus', element: 'nature', bank: { capacity: 6, ability: 'techtacles' }, signatureCardId: 'sig-swarm-call' }, // Swarm
   { id: 'eksana', name: 'Eksana', element: 'earth', bank: { capacity: 6, ability: 'bounty' }, signatureCardId: 'sig-thornburst' }, // Attrition
   { id: 'noctua', name: 'Noctua', element: 'nature', bank: { capacity: 6, ability: 'gather' }, signatureCardId: 'sig-ascension' }, // Snowball
-  { id: 'naife', name: 'Naife', element: 'water', bank: { capacity: 4, ability: 'shellStep' }, signatureCardId: 'sig-pathmaker' }, // Lane Control
+  { id: 'naife', name: 'Naife', element: 'water', bank: { capacity: 5, ability: 'shellStep' }, signatureCardId: 'sig-pathmaker' }, // Lane Control
 ];
 
 export const starterCards: Card[] = rawCards.map(parseCard);
@@ -391,8 +391,11 @@ export const deckAggro = parseDeck({ name: 'Aggro', leaderId: 'orsyric', cards: 
 // should exploit it. War Beast (the snowball engine) is gone (now nature-pip-locked out of
 // Aleph's 2/2/2/2 caps), and the universal glue (Mend/Wind Redirect/Wilt) is trimmed to one
 // flex slot, so Midrange can no longer answer everything.
+// (Balance, Dec 18 meta: the old list won 29%. Its pip cards drained the bank Perfectionist
+// needs, and it had nothing worth doubling. Now: no pip costs, more 3-4 drops, and two
+// 5-drops as doubling targets. With three 5-drops it won 60%, with none 39%, with two 50%.)
 export const deckMidrange = parseDeck({ name: 'Midrange', leaderId: 'aleph', cards: [
-  { cardId: 'field-mouse', count: 3 }, { cardId: 'frost-imp', count: 2 }, { cardId: 'ember-pup', count: 3 }, { cardId: 'mercenary', count: 2 }, { cardId: 'briar-colt', count: 3 }, { cardId: 'gravel-hound', count: 3 }, { cardId: 'reef-darter', count: 3 }, { cardId: 'spore-bat', count: 2 }, { cardId: 'current-rider', count: 2 }, { cardId: 'mud-crab', count: 1 }, { cardId: 'sharpened-stake', count: 2 }, { cardId: 'wandering-scholar', count: 2 }, { cardId: 'granite-ox', count: 2 },
+  { cardId: 'field-mouse', count: 3 }, { cardId: 'ember-pup', count: 2 }, { cardId: 'coal-runner', count: 2 }, { cardId: 'briar-colt', count: 2 }, { cardId: 'gravel-hound', count: 3 }, { cardId: 'reef-darter', count: 2 }, { cardId: 'oak-sentry', count: 2 }, { cardId: 'current-rider', count: 2 }, { cardId: 'mercenary', count: 2 }, { cardId: 'wandering-scholar', count: 2 }, { cardId: 'granite-ox', count: 3 }, { cardId: 'salt-golem', count: 1 }, { cardId: 'mountain-bull', count: 1 }, { cardId: 'abyss-warden', count: 1 }, { cardId: 'sharpened-stake', count: 2 },
 ] });
 
 // Control plan: wall behind Frost Wall + River Turtle (Double Team), stall with Cold Spell /
@@ -423,12 +426,12 @@ export const deckCombo = parseDeck({ name: 'Combo', leaderId: 'screyera', cards:
   // Concentrated into 3 grant lines (8 copies) so a working combo reliably shows up, rather than
   // a pile of singletons that never align. Scry digs for the matching piece + body.
   // Bodies (22) — front-loaded curve with real-attack beaters to power the clock.
-  { cardId: 'pebble-pup', count: 3 }, { cardId: 'quarry-hand', count: 2 }, { cardId: 'mud-crab', count: 3 },
+  { cardId: 'pebble-pup', count: 3 }, { cardId: 'granite-ox', count: 2 }, { cardId: 'salt-golem', count: 2 }, { cardId: 'abyss-warden', count: 2 },
   { cardId: 'gravel-hound', count: 3 }, { cardId: 'reprisal', count: 2 }, { cardId: 'war-beast', count: 2 },
   { cardId: 'oak-sentry', count: 3 }, { cardId: 'mountain-bull', count: 3 },
   // Grant-foundations (8) — three clean lines: launch-ramp (Overshot, face clock),
   // twin-fang-mount (Double Strike, burst), fertile-mound (Growth, snowball).
-  { cardId: 'whetstone-altar', count: 2 }, { cardId: 'twin-fang-mount', count: 3 }, { cardId: 'fertile-mound', count: 2 },
+  { cardId: 'whetstone-altar', count: 2 }, { cardId: 'twin-fang-mount', count: 2 }, { cardId: 'fertile-mound', count: 2 },
   // REACH (2, replacing ridge-walker — its weakest body at 72% play). Combo had zero cards
   // that get past a held lane, same gap Deck Out had. Venom Sniper doubles as reach AND a
   // Lethal carrier, so it fits the deck's own Whetstone Altar/Crag-Hawk lethal idea rather
@@ -578,9 +581,9 @@ export const deckAttrition = parseDeck({ name: 'Attrition', leaderId: 'eksana', 
 ] });
 
 export const deckSnowball = parseDeck({ name: 'Snowball', leaderId: 'noctua', cards: [
-  { cardId: 'mend', count: 2 }, { cardId: 'field-mouse', count: 3 }, { cardId: 'briar-colt', count: 3 }, { cardId: 'iron-seed', count: 2 }, { cardId: 'strangleroot', count: 2 }, { cardId: 'bloom-elk', count: 3 },
-  { cardId: 'war-beast', count: 2 }, { cardId: 'surge-sprite', count: 2 }, { cardId: 'goreivyne', count: 2 }, { cardId: 'mush-room', count: 2 }, { cardId: 'fertile-mound', count: 2 },
-  { cardId: 'chrysalis-grub', count: 2 }, { cardId: 'emerald-drake', count: 1 },
+  { cardId: 'mend', count: 2 }, { cardId: 'briar-colt', count: 3 }, { cardId: 'iron-seed', count: 2 }, { cardId: 'oak-sentry', count: 3 }, { cardId: 'bloom-elk', count: 3 },
+  { cardId: 'war-beast', count: 3 }, { cardId: 'surge-sprite', count: 2 }, { cardId: 'goreivyne', count: 2 }, { cardId: 'mush-room', count: 2 }, { cardId: 'fertile-mound', count: 2 },
+  { cardId: 'chrysalis-grub', count: 2 }, { cardId: 'emerald-drake', count: 2 },
   // REACH (2, replacing rally-banner and grove-elder — the deck's two weakest singletons at
   // 46% and 53% play). Snowball's engine needs units to survive to pay off, which is exactly
   // what dies to a stalled board with no way through. Chemister is cheap (1e) so it never
