@@ -426,12 +426,12 @@ export const deckCombo = parseDeck({ name: 'Combo', leaderId: 'screyera', cards:
   // Concentrated into 3 grant lines (8 copies) so a working combo reliably shows up, rather than
   // a pile of singletons that never align. Scry digs for the matching piece + body.
   // Bodies (22) — front-loaded curve with real-attack beaters to power the clock.
-  { cardId: 'pebble-pup', count: 3 }, { cardId: 'quarry-hand', count: 2 }, { cardId: 'mud-crab', count: 3 },
+  { cardId: 'pebble-pup', count: 3 }, { cardId: 'granite-ox', count: 2 }, { cardId: 'salt-golem', count: 2 }, { cardId: 'abyss-warden', count: 2 },
   { cardId: 'gravel-hound', count: 3 }, { cardId: 'reprisal', count: 2 }, { cardId: 'war-beast', count: 2 },
   { cardId: 'oak-sentry', count: 3 }, { cardId: 'mountain-bull', count: 3 },
   // Grant-foundations (8) — three clean lines: launch-ramp (Overshot, face clock),
   // twin-fang-mount (Double Strike, burst), fertile-mound (Growth, snowball).
-  { cardId: 'whetstone-altar', count: 2 }, { cardId: 'twin-fang-mount', count: 3 }, { cardId: 'fertile-mound', count: 2 },
+  { cardId: 'whetstone-altar', count: 2 }, { cardId: 'twin-fang-mount', count: 2 }, { cardId: 'fertile-mound', count: 2 },
   // REACH (2, replacing ridge-walker — its weakest body at 72% play). Combo had zero cards
   // that get past a held lane, same gap Deck Out had. Venom Sniper doubles as reach AND a
   // Lethal carrier, so it fits the deck's own Whetstone Altar/Crag-Hawk lethal idea rather

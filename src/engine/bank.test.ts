@@ -342,7 +342,7 @@ describe('Cleath: Grindstone and Repair and Sharpen', () => {
     expect(s.players[0].lanes.ground1.front!.maxHp).toBe(3);
   });
 
-  it('when full at the end of his turn, the most damaged unit gets Shield 1', () => {
+  it('when full at the end of his turn, the most damaged unit gets Shield 1 and +1 attack', () => {
     const s = seated('cleath');
     s.round = 1;
     s.players[0].bank = 6;
@@ -351,6 +351,7 @@ describe('Cleath: Grindstone and Repair and Sharpen', () => {
     place(s, 0, 'ground1', hurt);
     const { state } = act(s, { type: 'endTurn' });
     expect(state.players[0].lanes.ground1.front!.shield ?? 0).toBeGreaterThan(0);
+    expect(state.players[0].lanes.ground1.front!.attack).toBe(2);
   });
 });
 

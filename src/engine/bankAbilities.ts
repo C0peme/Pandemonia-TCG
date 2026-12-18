@@ -70,7 +70,7 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
   watchfulEye: {
     id: 'watchfulEye',
     stored: { name: 'Watchful Eye', text: 'At the start of your turn, store 1 for each Foundation you have in play.' },
-    burst: { name: 'Price of Sight', spend: 4, text: 'When full: spends 4. Draw 2.' },
+    burst: { name: 'Price of Sight', spend: 3, text: 'When full: spends 3. Draw 2.' },
   },
   houseEdge: {
     id: 'houseEdge',
@@ -107,7 +107,7 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
       levels: [3, 5],
       text: "At 3, Cleath's units have +1 health, and 1 more at 5. Units with Taunt or Tough get 2 at each step instead.",
     },
-    full: { name: 'Repair and Sharpen', text: "While the bank is full, at the end of your turn Cleath's most damaged unit gets Shield 1." },
+    full: { name: 'Repair and Sharpen', text: "While the bank is full, at the end of your turn Cleath's most damaged unit gets Shield 1 and +1 attack." },
   },
   techtacles: {
     id: 'techtacles',
@@ -117,7 +117,7 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
   bounty: {
     id: 'bounty',
     stored: { name: 'Bounty', text: 'Store 1 each time Spike damages an enemy unit or a Poisoned enemy unit dies.' },
-    burst: { name: 'Exploit', spend: 4, text: 'When full: spends 4. Every enemy unit gets -1/-1.' },
+    burst: { name: 'Exploit', spend: 3, text: 'When full: spends 3. Every enemy unit gets -1/-1.' },
   },
   gather: {
     id: 'gather',

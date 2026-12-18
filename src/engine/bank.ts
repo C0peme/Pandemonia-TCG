@@ -346,13 +346,18 @@ export const bankEndOfTurn = (s: GameState, p: PlayerId, events: GameEvent[], re
     if (n > 0) storeBank(s, p, n, events, registry);
   }
   if (pl.bankAbility === 'grindstone' && pl.bank >= pl.bankCap) {
-    // Repair and Sharpen: the most damaged unit gets Shield 1.
+    // Repair and Sharpen: the most damaged unit gets Shield 1...
     let worst: UnitInstance | undefined;
     for (const u of bodiesOf(s, p)) {
       const dmg = u.maxHp - u.hp;
       if (dmg > 0 && (!worst || dmg > worst.maxHp - worst.hp)) worst = u;
     }
-    if (worst) applyStatus(worst, 'shield', { shield: 1 }, events);
+    // ...and +1 attack for good. (Balance, Dec 18 meta: health alone won 41%; +1 attack for
+    // every unit at 5 stored, or while full, won 72%.)
+    if (worst) {
+      applyStatus(worst, 'shield', { shield: 1 }, events);
+      addAttack(worst, 1);
+    }
   }
   // Leftover Manna: at most BANK_LEFTOVER_MAX goes in; the rest, and whatever doesn't fit, is lost.
   if (pl.energy > 0) storeBank(s, p, Math.min(pl.energy, BANK_LEFTOVER_MAX), events, registry);
