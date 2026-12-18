@@ -131,6 +131,12 @@ export const validateDeck = (registry: Registry, data: unknown): DeckValidationR
     if (entry.count > RULES.MAX_COPIES) {
       errors.push(`Too many copies of ${entry.cardId} (${entry.count} > ${RULES.MAX_COPIES})`);
     }
+    // A leader-unit card (Ring Leader, Incarnate) belongs to one leader, at one copy.
+    const leaderOwner = [...registry.leaders.values()].find((l) => l.leaderUnitCardId === entry.cardId);
+    if (leaderOwner) {
+      if (leaderOwner.id !== deck.leaderId) errors.push(`Only ${leaderOwner.name} can put ${entry.cardId} in a deck`);
+      else if (entry.count > 1) errors.push(`At most 1 copy of ${entry.cardId}`);
+    }
   }
 
   return { ok: errors.length === 0, errors };

@@ -11,7 +11,7 @@
  */
 import type { Card, Leader, StatMod } from '@cards/schema';
 
-export type HeroPower = Leader['heroPower'];
+export type HeroPower = NonNullable<Leader['heroPower']>;
 import type { Registry } from '@cards/registry';
 import type { OwnedCard, HeroUpgrade } from '@adventure/schema';
 import { flattenTwist, type TrialTwist } from '@adventure/trials';
@@ -127,7 +127,7 @@ export const buildRunRegistry = (base: Registry, opts: RunRegistryOpts): Registr
     const clone: Leader = { ...enemy, id: ENEMY_LEADER_ID, hp: opts.enemyLeaderHp };
     // Boss-only hero-power override: deep-clone first — `enemy.heroPower` is shared
     // with the base registry, and the override must never mutate its input.
-    if (opts.enemyHeroPowerOverride) clone.heroPower = opts.enemyHeroPowerOverride(structuredClone(enemy.heroPower));
+    if (opts.enemyHeroPowerOverride && enemy.heroPower) clone.heroPower = opts.enemyHeroPowerOverride(structuredClone(enemy.heroPower));
     leaders.set(ENEMY_LEADER_ID, clone);
   }
 

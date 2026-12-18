@@ -4,7 +4,9 @@ import type { GameEvent } from '@engine/events';
 import type { Card, Effect, Keywords } from '@cards/schema';
 import type { EnvironmentInstance, GameState, Lane, PlayerId, PlayerState, UnitInstance } from '@engine/types';
 import { formatCost, listAbilities, listStatuses, STATUS_INFO, ELEMENT_NAME, type NamedAbility } from '@cards/abilities';
-import { ElementRune } from '@ui/ElementRune';
+import { ElementRune, PIP_SYMBOL } from '@ui/ElementRune';
+import { settleCost } from '@engine/energy';
+import { bankAbilityOf } from '@engine/bankAbilities';
 import { canUseSkill as skillUsable, isRepeatableSkill } from '@engine/leaderSkill';
 import { Emblem } from '@ui/Emblem';
 import type { DebugKeyword } from '@engine/actions';
@@ -500,11 +502,11 @@ function LeaderBox({
                   return (
                     <>
                       {(leaderSkill.cost.energy > 0 || !skillRepeatable) && <span className="herocost__energy">↯{leaderSkill.cost.energy}</span>}
-                      {(leaderSkill.cost.elements ?? []).map((req, i) => (
-                        <span key={i} className="herocost__pip" title={`${req.amount} banked ${req.type}`}>
-                          {req.amount}<ElementRune element={req.type} size={13} />
+                      {(leaderSkill.cost.pips ?? 0) > 0 && (
+                        <span className="herocost__pip" title={`${leaderSkill.cost.pips} banked Manna`}>
+                          {leaderSkill.cost.pips}{PIP_SYMBOL}
                         </span>
-                      ))}
+                      )}
                       {skillRepeatable && <span className="herocost__repeat" title="Repeatable: cast again while your bank can pay">↻</span>}
                       {back > 0 && <span className="herocost__return" title={`Returns ${back} energy next round`}>+{back} next</span>}
                     </>
@@ -1008,7 +1010,7 @@ function Hand({ g, active, onDetail }: { g: ReturnType<typeof useGame>; active: 
             onDoubleClick={() => onDetail(def)}
             title={draggable ? 'Drag onto the board' : 'Double-click for details'}
           >
-            <CardFace def={def} bank={active.bank} />
+            <CardFace def={def} payer={active} />
           </button>
         );
       })}
@@ -1017,99 +1019,75 @@ function Hand({ g, active, onDetail }: { g: ReturnType<typeof useGame>; active: 
   );
 }
 
+/**
+ * One leader's bank: Manna stored out of capacity, level markers for held effects, the
+ * leader's bank rules, and (on your own side) the Save the bank switch.
+ */
+function BankMeter({ player, name, mine = false, canToggle = false, onSave }: {
+  player: PlayerState;
+  name: string;
+  mine?: boolean;
+  canToggle?: boolean;
+  onSave?: (save: boolean) => void;
+}) {
+  const ab = bankAbilityOf(player);
+  const cap = Math.max(1, player.bankCap);
+  const levels = ab?.held?.levels ?? [];
+  const rules = [ab?.stored, ab?.held, ab?.full, ab?.burst].filter((r): r is { name: string; text: string } => Boolean(r));
+  const full = player.bank >= player.bankCap;
+  return (
+    <div className={`bankmeter${mine ? ' bankmeter--mine' : ''}${full ? ' bankmeter--full' : ''}`}>
+      <div className="bankmeter__head">
+        <span className="bankview__label">{mine ? name : `${name}’s bank`}</span>
+        <span className="bankmeter__amt" title={`${player.bank} of ${player.bankCap} Manna stored`}>
+          {player.bank}<span className="bankmeter__cap">/{player.bankCap}</span>
+        </span>
+      </div>
+      <div className="bankmeter__bar" style={{ ['--fill-pct' as string]: `${Math.min(100, (player.bank / cap) * 100)}%` }}>
+        <span className="bankmeter__fill" />
+        {levels.map((lv) => (
+          <span key={lv} className={`bankmeter__level${player.bank >= lv ? ' bankmeter__level--on' : ''}`}
+            style={{ left: `${(lv / cap) * 100}%` }} title={`Level ${lv}`} />
+        ))}
+      </div>
+      {rules.length > 0 && (
+        <ul className="bankmeter__rules">
+          {rules.map((r) => <li key={r.name} title={r.text}><b>{r.name}:</b> {r.text}</li>)}
+        </ul>
+      )}
+      {mine && (
+        <label className="bankmeter__save" title="On: pips are paid with Manna first, so the bank keeps its level">
+          <input type="checkbox" checked={Boolean(player.bankSave)} disabled={!canToggle}
+            onChange={(e) => onSave?.(e.target.checked)} />
+          Save the bank
+        </label>
+      )}
+    </div>
+  );
+}
+
 function Controls({ g, active }: { g: ReturnType<typeof useGame>; active: PlayerState }) {
   const registry = useRegistry();
-  const [bank, setBank] = useState<Partial<Record<Element, number>>>({});
   const [muted, setMutedUI] = useState(getMuted());
   const [volume, setVolumeUI] = useState(getVolume());
   const [musicMuted, setMusicMutedUI] = useState(getMusicMuted());
-  const banked = ELEMENTS.reduce((s, e) => s + (bank[e] ?? 0), 0);
-  // Banking is a commit that only happens on End Turn, so queuing it is meaningless when it
-  // isn't your turn — drop any queued banking the moment the turn hands off so the counter
-  // doesn't strand energy that can never be committed.
-  useEffect(() => { if (!g.myTurn) setBank({}); }, [g.myTurn]);
-  const addBank = (e: Element) => setBank((b) => ({ ...b, [e]: (b[e] ?? 0) + 1 }));
-  const subBank = (e: Element) => setBank((b) => ({ ...b, [e]: Math.max(0, (b[e] ?? 0) - 1) }));
   const leader = registry.leaders.get(active.leaderId);
   const leaderSkill = leader?.heroPower;
   const heroNeedsElement = leaderSkill?.effects.some((e) => e.kind === 'energy' && e.chooseElement) ?? false;
   const sac = g.sel.kind === 'sacrifice' ? g.sel : null;
   const cardSel = g.sel.kind === 'card' ? g.sel : null;
-  const energyLeft = active.energy - banked;
-  // Energy still unspent AND unbanked when the turn ends is simply destroyed. Cap the warning
-  // by the room actually left in the banks — energy you physically cannot bank isn't a mistake.
-  const bankRoom = ELEMENTS.reduce((s, e) => s + Math.max(0, active.elementCaps[e] - active.bank[e] - (bank[e] ?? 0)), 0);
-  const wasted = Math.min(energyLeft, bankRoom);
+  // Leftover Manna stores into the bank at the end of the turn; whatever doesn't fit is lost.
+  const wasted = Math.max(0, active.energy - Math.max(0, active.bankCap - active.bank));
   const opp = g.game.players[g.opponent];
   const oppName = registry.leaders.get(opp.leaderId)?.name ?? 'Opp';
 
   return (
     <div className="controls">
 
-      {/* Enemy reserves — the opponent's banked elements. Your own banks aren't duplicated
-          here; they live in the Banking tiles below. */}
-      <div className="enemybanks">
-        <span className="bankview__label">{oppName}’s Reserves</span>
-        <div className="enemybanks__row">
-          {ELEMENTS.map((e) => {
-            const theirs = opp.bank[e];
-            const theirCap = opp.elementCaps[e];
-            return (
-              <span key={e} className={`enemybank enemybank--${e} ${theirs > 0 ? 'enemybank--stocked' : ''}`} title={`${oppName} has ${theirs}/${theirCap} ${ELEMENT_NAME[e]} banked`}>
-                <ElementRune element={e} size={15} />
-                <span className="enemybank__amt">{theirs}<span className="enemybank__cap">/{theirCap}</span></span>
-              </span>
-            );
-          })}
-        </div>
-      </div>
-
+      {/* Both banks: the opponent's (read only) and yours. */}
+      <BankMeter player={opp} name={oppName} />
       <div className="controls__divider" />
-
-      {/* Banking */}
-      <div className="bankpanel">
-        <div className="bankpanel__head">
-          <span className="bankpanel__label">Banking</span>
-          <span className="bankpanel__energy">↯{energyLeft} left</span>
-        </div>
-        <div className="bankpanel__grid">
-          {ELEMENTS.map((e) => {
-            const cap = active.elementCaps[e];
-            const current = active.bank[e];
-            const pending = bank[e] ?? 0;
-            const total = current + pending;
-            const atCap = total >= cap;
-            // What this bank actually BUYS: how many cards in hand it currently discounts.
-            // Banking is no longer the gate that lets you cast a card — it is a price cut —
-            // so the tile has to answer "what do I get for this?", not just "how full is it?".
-            const discounts = active.hand.reduce((n, inst) => {
-              const def = registry.cards.get(inst.cardId);
-              const need = (def?.cost.elements ?? []).find((r) => r.type === e);
-              return need && total > 0 ? n + 1 : n;
-            }, 0);
-            return (
-              <div key={e} className={`banktile banktile--${e}${pending > 0 ? ' banktile--active' : ''}`}
-                style={{ ['--fill-pct' as string]: `${cap > 0 ? Math.min(100, (total / cap) * 100) : 0}%`,
-                         ['--commit-pct' as string]: `${cap > 0 ? Math.min(100, (current / cap) * 100) : 0}%` }}>
-                <span className="banktile__vial" aria-hidden="true"><span className="banktile__vial-fill" /><span className="banktile__vial-pending" /></span>
-                <span className="banktile__icon"><ElementRune element={e} size={18} /> <span className="banktile__elname">{ELEMENT_NAME[e]}</span></span>
-                <span className="banktile__fraction">{total}<span className="banktile__cap">/{cap}</span></span>
-                {discounts > 0 && (
-                  <span className="banktile__discounts" title={`Discounts ${discounts} card(s) in your hand`}>
-                    −{discounts} in hand
-                  </span>
-                )}
-                <div className="banktile__btns">
-                  <button className="banktile__btn" disabled={!g.myTurn || pending === 0} onClick={() => subBank(e)} title={`Unqueue 1 ${e}`}>−</button>
-                  <span className={`banktile__pending${pending > 0 ? ' banktile__pending--on' : ''}`} aria-hidden={pending === 0}>{pending > 0 ? `+${pending}` : ''}</span>
-                  <button className="banktile__btn" disabled={!g.myTurn || energyLeft <= 0 || atCap} onClick={() => addBank(e)} title={`Queue 1 ${e}`}>+</button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        {banked > 0 && <button className="bankpanel__clear" onClick={() => setBank({})}>Clear</button>}
-      </div>
+      <BankMeter player={active} name="Your bank" mine canToggle={g.myTurn && !g.animating} onSave={g.setBankSave} />
 
       <div className="controls__divider" />
 
@@ -1117,17 +1095,15 @@ function Controls({ g, active }: { g: ReturnType<typeof useGame>; active: Player
       <button
         className={`btn-end${wasted > 0 ? ' btn-end--waste' : ''}`}
         disabled={g.animating || !g.myTurn}
-        onClick={() => { g.endTurn(banked > 0 ? bank : undefined); setBank({}); }}
-        title={wasted > 0 ? `${wasted} unspent energy will be destroyed — bank it instead` : undefined}
+        onClick={() => g.endTurn()}
+        title={wasted > 0 ? `${wasted} unspent Manna won't fit in your bank and will be lost` : 'Unspent Manna stores into your bank'}
       >
         {g.animating ? 'Resolving…' : !g.myTurn ? 'Opponent’s turn…' : 'End Turn ▶'}
       </button>
-      {/* Leftover energy is destroyed at end of turn, and banking it is now pure upside (a
-          banked pip is a discount you keep). Ending on unbanked energy is strictly dominated,
-          so it is worth calling out rather than silently burning it. */}
+      {/* Leftover Manna stores itself; only what overflows the bank is lost. */}
       {wasted > 0 && g.myTurn && !g.animating && (
         <span className="btn-end__waste" role="status">
-          ↯{wasted} will be lost — bank it
+          ↯{wasted} won’t fit in your bank
         </span>
       )}
       {g.sel.kind !== 'none' && (
@@ -1225,16 +1201,21 @@ function Controls({ g, active }: { g: ReturnType<typeof useGame>; active: Player
         {g.sel.kind === 'pending' && (() => {
           const pc = g.game.pending?.[0];
           if (!pc) return null;
-          const label = g.registry.cards.get(findUnitCardId(g.game, pc.sourceIid))?.name ?? 'Effect';
+          const label = pc.label ?? g.registry.cards.get(findUnitCardId(g.game, pc.sourceIid))?.name ?? 'Effect';
           const scopeWord = pc.scope === 'enemy' ? 'an enemy' : pc.scope === 'ally' ? 'an ally' : pc.scope === 'self' ? 'this' : 'any';
-          const verb = pc.kind === 'expel' ? 'expel' : 'move';
+          const verb = pc.kind === 'expel' ? 'expel' : pc.kind === 'forget' ? 'target' : pc.kind === 'status' ? `put ${STATUS_INFO[pc.status as keyof typeof STATUS_INFO]?.name ?? pc.status} on` : 'move';
+          const pickLane = pc.kind === 'laneDamage' || Boolean(g.sel.pickedUnit);
           return (
             <div className="selinfo selinfo--col">
-              {!g.sel.pickedUnit ? (
+              {!pickLane ? (
                 <span className="hint">⇄ <b>{label}</b>: click {scopeWord} unit to {verb}.</span>
               ) : (
                 <div className="selinfo selinfo--col">
-                  <span className="hint">⌖ Move to which lane?</span>
+                  <span className="hint">
+                    {pc.kind === 'laneDamage'
+                      ? <>✸ <b>{label}</b>: deal {pc.amount ?? 0} damage to every enemy unit in which lane?</>
+                      : '⌖ Move to which lane?'}
+                  </span>
                   <div className="selinfo__row">
                     {LANES.map((l) => (
                       <button key={l} className="chip" onClick={() => g.pickPendingLane(l)}>{LANE_LABEL[l]}</button>
@@ -1274,9 +1255,9 @@ export function effectLine(e: Effect): string {
     case 'debuff': return `▼ Debuff${t}`;
     case 'draw': return `♠ Draw ${e.amount}`;
     case 'applyStatus': return `${STATUS_INFO[e.status as keyof typeof STATUS_INFO]?.icon ?? '✧'} Apply ${STATUS_INFO[e.status as keyof typeof STATUS_INFO]?.name ?? e.status}${t}`;
-    case 'energy': return `↯ Gain ${e.amount} energy`;
-    case 'energyNext': return `↯ +${e.amount} energy next round`;
-    case 'bankMax': return '⛁ Fill every element bank to its cap';
+    case 'energy': return e.element || e.chooseElement ? `⛁ Store ${e.amount} in your bank` : `↯ Gain ${e.amount} Manna`;
+    case 'energyNext': return `↯ +${e.amount} Manna next round`;
+    case 'bankMax': return '⛁ Fill your bank to its capacity';
     case 'move': return `⇄ Move${t}`;
     case 'expel': return `↩ Expel${t}`;
     case 'forget': return `⌫ Forget${t}`;
@@ -1602,26 +1583,22 @@ function HoverPeek({ peek }: { peek: { detail: Detail; rect: DOMRect } | null })
  * it, and a same-shape rune there used to sit right next to the (smaller) element-COST pips,
  * reading as a redundant, confusable size-only variant of the same symbol.
  */
-export function CardFace({ def, bank }: { def: Card; bank?: Record<Element, number> }) {
+export function CardFace({ def, payer }: { def: Card; payer?: PlayerState }) {
   const kwLine = cardAbilityLine(def);
   const hasBody = 'attack' in def && 'hp' in def;
-  const reqs = def.cost.elements ?? [];
+  const pipCount = def.cost.pips ?? 0;
 
-  // Element costs draw from the bank first and charge any shortfall to generic energy (see
-  // engine/energy.ts `settleCost`), so the printed `cost.energy` is NOT what this card costs
-  // you. With most of the pool now priced as pips — and some cards at 0 energy outright — the
-  // printed number reads "free" for a card you may be paying full price for. When we know the
-  // player's bank, show what they will ACTUALLY be charged, and mark each pip as covered
-  // (their bank pays it) or short (it falls back to energy).
-  let shortfall = 0;
-  const pips: { el: Element; covered: boolean }[] = [];
-  for (const req of reqs) {
-    const covered = bank ? Math.min(bank[req.type], req.amount) : req.amount;
-    shortfall += req.amount - covered;
-    for (let i = 0; i < req.amount; i++) pips.push({ el: req.type, covered: i < covered });
-  }
-  const effective = def.cost.energy + shortfall;
-  const discounted = Boolean(bank) && effective < def.cost.energy + reqs.reduce((s, r) => s + r.amount, 0);
+  // Pips draw from the bank first (or Manna first with Save the bank on) and any shortfall is
+  // paid in Manna (engine/energy.ts `settleCost`). When we know the player, show the Manna
+  // the card really costs right now and mark each pip covered by the bank or short.
+  const settled = payer ? settleCost(payer, def.cost) : undefined;
+  const mannaPaid = settled && payer ? payer.energy - settled.energy : def.cost.energy;
+  const bankPaid = settled && payer ? payer.bank - settled.bank : pipCount;
+  const pips = Array.from({ length: pipCount }, (_, i) => ({ covered: i < bankPaid }));
+  const effective = mannaPaid;
+  const discounted = Boolean(payer) && effective < def.cost.energy + pipCount;
+  const bank = payer;
+  const shortfall = Math.max(0, pipCount - bankPaid);
 
   return (
     <span className="card__frame">
@@ -1630,18 +1607,18 @@ export function CardFace({ def, bank }: { def: Card; bank?: Record<Element, numb
           className={`card__cost${discounted ? ' card__cost--discounted' : ''}`}
           title={
             bank
-              ? `Costs you ${effective} energy right now` +
-                (shortfall > 0 ? ` (${shortfall} pip(s) unbanked, charged as energy)` : ' — your bank covers every pip')
-              : 'Energy cost'
+              ? `Costs you ${effective} Manna right now` +
+                (shortfall > 0 ? ` (${shortfall} pip(s) paid in Manna)` : pipCount > 0 ? ' — your bank covers every pip' : '')
+              : 'Manna cost'
           }
         >
           {bank ? effective : def.cost.energy}
         </span>
         {pips.length > 0 && (
-          <span className="card__pips" title={bank ? 'Element cost — filled pips are paid from your bank' : 'Element cost'}>
+          <span className="card__pips" title={bank ? 'Pips — filled ones are paid from your bank' : 'Pips: paid from the bank, or Manna if it runs short'}>
             {pips.map((p, i) => (
-              <span key={i} className={`card__pip${bank ? (p.covered ? ' card__pip--covered' : ' card__pip--short') : ''}`}>
-                <ElementRune element={p.el} size={15} />
+              <span key={i} className={`card__pip card__pip--generic${bank ? (p.covered ? ' card__pip--covered' : ' card__pip--short') : ''}`}>
+                {PIP_SYMBOL}
               </span>
             ))}
           </span>
@@ -1859,7 +1836,7 @@ function summarizeGame(log: GameEvent[], nameMap?: Map<string, string>): { turns
       case 'playEnvironment': stats[e.player].environmentsPlayed += 1; cardSt(e.player, e.cardId).plays += 1; break;
       case 'attack': { const cid = nameMap?.get(e.attacker); if (cid) cardSt(activePlayer, cid).dmg += e.amount; break; }
       case 'draw': stats[e.player].drew += 1; break;
-      case 'bank': stats[e.player].banked += e.amount; break;
+      case 'bankStore': stats[e.player].banked += e.amount; break;
       case 'produce': stats[e.player].produced += e.amount; break;
       case 'heroPower': stats[e.player].heroPowers += 1; break;
       case 'forget': stats[e.player].milled += 1; break;
@@ -2093,7 +2070,8 @@ function fmt(
     case 'signatureUnlocked': return `★ ${P(e.player)}'s Signature unlocked!`;
     case 'deckRaid': return `⚙ ${P(e.player)} raids ${e.source} — ${e.cardIds.map(cardName).join(', ') || 'nothing'}`;
     case 'signatureGranted': return `★ ${P(e.player)} drew Signature: ${cardName(e.cardId)}`;
-    case 'bank': return `${P(e.player)} banked ${e.amount} ${e.element}`;
+    case 'bankStore': return `⛁ ${P(e.player)} stored ${e.amount} (bank ${e.total})`;
+    case 'bankBurst': return `⛁ ${P(e.player)}'s bank bursts: ${e.name} (spent ${e.spent})`;
     case 'castSpell': return `✧ ${P(e.player)} cast ${cardName(e.cardId)}`;
     case 'heroPower': return `✧ ${P(e.player)} used their Leader Skill`;
     case 'playEnvironment': return `⬡ ${P(e.player)} placed ${cardName(e.cardId)} in ${L(e.lane)}`;

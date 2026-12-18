@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { buildRegistry } from '@cards/registry';
 import { starterCards, starterLeaders, starterDecks } from '@cards/data/starter';
 import { leaderSchema } from '@cards/schema';
-import { RULES } from '@engine/constants';
 import { beginTurn } from '@engine/turn';
 import { applyAction } from '@engine/engine';
 import { greedyAction } from '@engine/ai';
@@ -22,12 +21,11 @@ const runRegistry = () =>
   buildRunRegistry(base, { deck: run0.deck, extraLeaders: [copperMechLeader(base)] });
 
 describe('Copper Mech content', () => {
-  it('has 413 HP and every element capped at 4', () => {
+  it('has 413 HP and a 13-Manna bank that stores on every death', () => {
     const mech = copperMechLeader(base);
     expect(mech.hp).toBe(COPPER_MECH_HP);
     expect(COPPER_MECH_HP).toBe(413);
-    expect(mech.elementCaps).toEqual({ fire: 4, water: 4, nature: 4, earth: 4 });
-    for (const cap of Object.values(mech.elementCaps)) expect(cap).toBe(RULES.ELEMENT_CAP_MAX);
+    expect(mech.bank).toEqual({ capacity: 13, ability: 'copperHoard' });
   });
 
   // The caps deliberately break the authored-leader budget. This test pins that the
@@ -35,10 +33,8 @@ describe('Copper Mech content', () => {
   // path — every leader a player can actually pick must still satisfy the budget.
   it('intentionally exceeds the leader cap budget, and is therefore kept unvalidated', () => {
     const mech = copperMechLeader(base);
-    const total = Object.values(mech.elementCaps).reduce((a, b) => a + b, 0);
-    expect(total).toBe(16);
-    expect(total).toBeGreaterThan(RULES.ELEMENT_CAP_TOTAL);
-    expect(leaderSchema.safeParse(mech).success).toBe(false); // would be rejected as authored content
+    // Its bank is far wider than any playable leader's.
+    for (const l of starterLeaders) expect(mech.bank.capacity).toBeGreaterThan(l.bank.capacity);
     expect(starterLeaders.some((l) => l.id === COPPER_MECH_ID)).toBe(false); // never shipped as one
     // ...while every real leader still passes.
     for (const l of starterLeaders) expect(leaderSchema.safeParse(l).success).toBe(true);
@@ -90,7 +86,7 @@ describe('Copper Mech encounter', () => {
     expect(state.players[1].leaderId).toBe(COPPER_MECH_ID);
     expect(state.players[1].leaderHp).toBe(COPPER_MECH_HP);
     expect(state.players[1].leaderMaxHp).toBe(COPPER_MECH_HP);
-    expect(state.players[1].elementCaps).toEqual({ fire: 4, water: 4, nature: 4, earth: 4 });
+    expect(state.players[1].bankCap).toBe(13);
     expect(state.players[1].turnDeckRaid?.count).toBe(COPPER_MECH_RAID_COUNT);
     expect(state.players[1].turnDeckRaid?.pools.length).toBe(starterDecks.length);
     expect(state.players[0].leaderId).toBe('orsyric'); // player keeps their own leader

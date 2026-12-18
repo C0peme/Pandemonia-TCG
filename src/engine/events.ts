@@ -34,22 +34,29 @@ export type GameEvent =
   | { t: 'energyNext'; player: PlayerId; amount: number; total: number }
   | { t: 'poisonTick'; iid: string; amount: number; hpAfter: number; victim?: PlayerId }
   | { t: 'drownTick'; iid: string; amount: number; hpAfter: number; victim?: PlayerId }
-  | { t: 'spike'; attacker: string; defender: string; amount: number }
+  | { t: 'spike'; attacker: string; defender: string; amount: number; owner?: PlayerId }
   | { t: 'lethal'; source: string; target: string }
   | { t: 'brittle'; iid: string }
   | { t: 'intercept'; by: string; kind: 'airborne' | 'taunt' }
-  | { t: 'unitDestroyed'; iid: string; cardId: string }
+  | { t: 'unitDestroyed'; iid: string; cardId: string; owner?: PlayerId; poisoned?: boolean }
+  /** A unit's attack landed on the enemy leader (Psychic Whip). */
+  | { t: 'unitHitLeader'; iid: string; owner: PlayerId; amount: number }
+  /** A unit destroyed another in combat (Gather). */
+  | { t: 'kill'; killer: string; killerOwner: PlayerId; victim: string; victimOwner: PlayerId }
   /** A `turnDeckRaid` pulled cards from one pool into hand (Adventure endgame). */
   | { t: 'deckRaid'; player: PlayerId; source: string; cardIds: string[] }
   | { t: 'signatureUnlocked'; player: PlayerId }
   | { t: 'signatureGranted'; player: PlayerId; cardId: string }
-  | { t: 'bank'; player: PlayerId; element: Element; amount: number }
+  /** Manna went into a bank (leftovers, a store rule, Stage 4). */
+  | { t: 'bankStore'; player: PlayerId; amount: number; total: number }
+  /** A full bank spent part of itself on its burst. */
+  | { t: 'bankBurst'; player: PlayerId; name: string; spent: number; total: number }
   | { t: 'castSpell'; player: PlayerId; cardId: string }
   | { t: 'heroPower'; player: PlayerId }
   | { t: 'playEnvironment'; player: PlayerId; cardId: string; lane: LaneId }
   | { t: 'heal'; iid?: string; player?: PlayerId; amount: number; victim?: PlayerId; source?: 'sleep' }
   | { t: 'buff'; iid: string; attack: number; hp: number }
-  | { t: 'statusApplied'; iid: string; status: 'burn' | 'poison' | 'sleep' | 'freeze' | 'shield' | 'zombified' | 'trueShield' | 'taunt'; victim?: PlayerId }
+  | { t: 'statusApplied'; iid: string; status: 'burn' | 'poison' | 'sleep' | 'freeze' | 'shield' | 'zombified' | 'trueShield' | 'taunt'; victim?: PlayerId; noStore?: boolean }
   | { t: 'shieldBlock'; iid: string; remaining: number }
   | { t: 'costMod'; player: PlayerId; amount: number }
   | { t: 'extraAction'; iid: string }

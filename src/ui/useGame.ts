@@ -28,7 +28,7 @@ import {
   metaFadeIn,
   type AttackFx,
 } from '@ui/combatFx';
-import { ELEMENT_SYMBOL } from '@ui/ElementRune';
+import { PIP_SYMBOL } from '@ui/ElementRune';
 import { ELEMENT_NAME } from '@cards/abilities';
 import { playSound, unlockAudio, preloadAll, playMusic } from '@ui/audio';
 import { soundForEvent, soundForAttack, SOUND_NAMES } from '@ui/soundMap';
@@ -51,7 +51,7 @@ export type Selection =
   /** Waiting for the player to pick a destination lane for a move spell. */
   | { kind: 'spellMove'; iid: string; card: Card; target: TargetRef }
   /** Waiting for the player to assign target lanes to each sniper before combat resolves. */
-  | { kind: 'sniperPhase'; pending: Array<{ iid: string; lane: LaneId; name: string }>; choices: Partial<Record<string, LaneId>>; bank?: Partial<Record<Element, number>> }
+  | { kind: 'sniperPhase'; pending: Array<{ iid: string; lane: LaneId; name: string }>; choices: Partial<Record<string, LaneId>> }
   /** Resolving a queued interactive move/expel effect (`game.pending`). For a move, pick a unit then a lane. */
   | { kind: 'pending'; pickedUnit?: string };
 
@@ -360,8 +360,7 @@ export const useGame = (opts: UseGameOptions = {}) => {
     if (!def) return;
     const from = document.querySelector<HTMLElement>('.ophand')?.getBoundingClientRect()
       ?? new DOMRect(window.innerWidth / 2 - 25, 70, 50, 40);
-    const pips = (def.cost.elements ?? [])
-      .flatMap((e) => Array<string>(e.amount).fill(ELEMENT_SYMBOL[e.type])).join('');
+    const pips = PIP_SYMBOL.repeat(def.cost.pips ?? 0);
     const body = 'attack' in def && 'hp' in def
       ? { atk: (def as { attack: number }).attack, hp: (def as { hp: number }).hp }
       : undefined;
@@ -599,7 +598,15 @@ export const useGame = (opts: UseGameOptions = {}) => {
         setMessage(pc.scope === 'enemy' ? 'Pick an enemy unit.' : pc.scope === 'ally' ? 'Pick an ally unit.' : 'Pick this unit.');
         return;
       }
-      if (pc.kind === 'expel') {
+      if (pc.kind === 'laneDamage') {
+        setMessage('Pick a lane.');
+        return;
+      }
+      if (pc.excludeIid && iid === pc.excludeIid) {
+        setMessage('Pick a different unit.');
+        return;
+      }
+      if (pc.kind !== 'move') {
         dispatch({ type: 'resolvePending', targetIid: iid });
       } else {
         setSel({ kind: 'pending', pickedUnit: iid }); // move: now pick a destination lane
@@ -632,6 +639,12 @@ export const useGame = (opts: UseGameOptions = {}) => {
     }
     setMessage('');
     setSel({ kind: 'hero' });
+  };
+
+  /** Turn Save the bank on or off (pips paid with Manna first, keeping the bank's level). */
+  const setBankSave = (save: boolean): void => {
+    if (!myTurn) return;
+    dispatch({ type: 'setBankSave', save });
   };
 
   /** Cast an element-choosing hero power (Golun's Cultivate) for the picked element. */
@@ -692,7 +705,9 @@ export const useGame = (opts: UseGameOptions = {}) => {
 
   /** Called when the player picks a destination lane for the unit chosen for a pending move. */
   const pickPendingLane = (lane: LaneId): void => {
-    if (sel.kind !== 'pending' || !sel.pickedUnit) return;
+    if (sel.kind !== 'pending') return;
+    if (game.pending?.[0]?.kind === 'laneDamage') { dispatch({ type: 'resolvePending', toLane: lane }); return; }
+    if (!sel.pickedUnit) return;
     dispatch({ type: 'resolvePending', targetIid: sel.pickedUnit, toLane: lane });
   };
   /** Skip the current pending move/expel activation (e.g. no legal target). */
@@ -794,13 +809,9 @@ export const useGame = (opts: UseGameOptions = {}) => {
     })();
   };
 
-  const commitEndTurn = (
-    bank: Partial<Record<Element, number>> | undefined,
-    sniperChoices: Partial<Record<string, LaneId>> | undefined,
-  ): void => {
-    const endAction: Action = { type: 'endTurn', bank, sniperChoices };
-    playSound('end_turn'); // turn is being committed (banking/combat/handoff about to run)
-    if (bank && Object.values(bank).some((n) => (n ?? 0) > 0)) playSound('bank'); // energy banked this turn
+  const commitEndTurn = (sniperChoices: Partial<Record<string, LaneId>> | undefined): void => {
+    const endAction: Action = { type: 'endTurn', sniperChoices };
+    playSound('end_turn'); // turn is being committed (combat, storing Manna, handoff about to run)
     // Net play: send the endTurn; the combat animation plays when the server echoes the result
     // back (see the net message handler), keeping both clients' animations identical.
     if (net) { net.send(endAction); return; }
@@ -840,17 +851,17 @@ export const useGame = (opts: UseGameOptions = {}) => {
   }, [net]);
 
   /** Begin ending the turn: pick sniper targets if any can fire, else run combat + endTurn. */
-  const endTurn = (bank?: Partial<Record<Element, number>>): void => {
+  const endTurn = (): void => {
     if (combatAnim) return; // combat already resolving
     const skipCombat = game.active === game.first && game.round === 1;
     if (!skipCombat) {
       const snipers = findActiveSnipers(game, registry);
       if (snipers.length > 0) {
-        setSel({ kind: 'sniperPhase', pending: snipers, choices: {}, bank });
+        setSel({ kind: 'sniperPhase', pending: snipers, choices: {} });
         return;
       }
     }
-    commitEndTurn(bank, undefined);
+    commitEndTurn(undefined);
   };
 
   /** Called when the player clicks an enemy lane during sniper targeting. */
@@ -860,9 +871,8 @@ export const useGame = (opts: UseGameOptions = {}) => {
     if (!current) return;
     const choices = { ...sel.choices, [current.iid]: lane };
     if (rest.length === 0) {
-      const bank = sel.bank;
       setSel({ kind: 'none' });
-      commitEndTurn(bank, choices);
+      commitEndTurn(choices);
     } else {
       setSel({ ...sel, pending: rest, choices });
     }
@@ -885,9 +895,9 @@ export const useGame = (opts: UseGameOptions = {}) => {
       if (action.type === 'endTurn') {
         // Safety: never commit an endTurn that would error — a rejected endTurn leaves the
         // turn un-ended and the driver would re-loop combat forever. Fall back to a bare
-        // endTurn (no banking/sniper choices), which cannot fail.
+        // endTurn (no sniper choices), which cannot fail.
         const fails = applyAction(registry, game, action).events.some((e) => e.t === 'error');
-        commitEndTurn(fails ? undefined : action.bank, fails ? undefined : action.sniperChoices);
+        commitEndTurn(fails ? undefined : action.sniperChoices);
       } else dispatch(action);
     }, AI_STEP_MS);
 
@@ -940,6 +950,7 @@ export const useGame = (opts: UseGameOptions = {}) => {
     confirmSacrifice,
     selectHero,
     pickHeroElement,
+    setBankSave,
     startDrag,
     endDrag,
     dropOnLane,

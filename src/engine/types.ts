@@ -7,7 +7,7 @@
  *   engine alongside the state — they are NOT stored here. State holds only instances.
  * - The active player attacks at the end of their own turn ("Declare Attack ends the turn").
  */
-import type { Element, LaneId } from '@engine/constants';
+import type { LaneId } from '@engine/constants';
 import type { Effect, Keywords, OnHit, TargetScope } from '@cards/schema';
 import type { Rng } from '@engine/rng';
 
@@ -95,6 +95,14 @@ export interface UnitInstance {
    *  processDeaths (e.g. via Polish reacting to Kamikaze damage) can't re-fire it. The unit is
    *  removed from the board immediately after, so this never persists into stored state. */
   dying?: boolean;
+  /**
+   * Stats this unit currently gets from its leader's HELD bank level (Ring Leader's House
+   * Edge attack, Cleath's Grindstone health). Recomputed by `refreshBankAuras` (bank.ts)
+   * whenever the bank or the board changes, and removed the moment the level is lost.
+   */
+  bankAura?: { attack?: number; hp?: number };
+  /** Noctua's Artificer's Echo is live for this unit (bank at 3+): gains give +1 more health. */
+  bankEcho?: boolean;
 }
 
 export interface EnvironmentInstance {
@@ -134,16 +142,35 @@ export interface PlayerState {
   signatureGranted: boolean;
   /** Universal energy available this turn. */
   energy: number;
-  /** Banked element energy. Each element is capped individually by `elementCaps`. */
-  bank: Record<Element, number>;
-  /** Per-element banking caps, copied from the leader at setup. */
-  elementCaps: Record<Element, number>;
+  /**
+   * Banked Manna (the leader's constitution). Leftover Manna flows in at the end of the
+   * leader's turn, up to `bankCap`; it pays ability pips. See engine/bank.ts.
+   */
+  bank: number;
+  /** Bank capacity, copied from the leader at setup (Adventure relics may raise it). */
+  bankCap: number;
+  /** The leader's bank rules (engine/bank.ts), copied from the leader at setup. */
+  bankAbility?: string;
+  /**
+   * Save the bank: pay pips from this turn's Manna first and dip into the bank only for
+   * the shortfall. Off = pips draw from the bank first (the default rule). Held-level
+   * leaders start with it on, so spending never drops them below their level by accident.
+   */
+  bankSave?: boolean;
+  /** `state.turn` on which this leader's once-a-turn burst last fired (Orsyric's Overload). */
+  bankBurstTurn?: number;
+  /** Manna stored toward the next Shell Step or Hydra forget (every 2 stored). */
+  bankTally?: number;
+  /** `state.turn` on which Naife's once-a-turn Shell Step last moved a unit. */
+  bankStepTurn?: number;
+  /** Aleph's Perfectionist: the next unit or Foundation this player plays has double stats. */
+  doubleNext?: boolean;
   hand: CardInstance[];
   deck: CardInstance[];
   discard: CardInstance[];
   lanes: Lanes;
-  /** Leader Skill cast at least once this turn. Only GATES a regular (energy-only) skill;
-   *  an elemental skill repeats while the bank pays for it (see leaderSkill.ts). */
+  /** Leader Skill cast at least once this turn. Only GATES a regular (no-pip) skill;
+   *  a pip skill repeats while the bank pays for it (see leaderSkill.ts). */
   heroPowerUsed: boolean;
   /**
    * Energy QUEUED for this player's next turn, added on top of the round number in
@@ -155,7 +182,7 @@ export interface PlayerState {
    * uses it to trade surplus energy now for one extra energy next round.
    *
    * Optional: absent = 0, so older states need no migration. Distinct from `energy` (this
-   * turn's pool) and `bank` (element-specific, persists indefinitely).
+   * turn's pool) and `bank` (persists indefinitely).
    */
   energyNext?: number;
   /**
@@ -200,16 +227,31 @@ export interface DeckRaidPool {
 }
 
 /**
- * A move/expel triggered effect awaiting a player's target choice (interactive
- * resolution — "per target per activation"). Queued FIFO; drained by `resolvePending`.
+ * A triggered effect awaiting a player's target choice (interactive resolution — "per
+ * target per activation"). Queued FIFO; drained by `resolvePending`.
+ *
+ * `move`/`expel`/`forget` pick a unit. `status` puts `status` on a picked unit (Phantom's
+ * Mask Flip). `laneDamage` picks a LANE (`toLane`) and deals `amount` to every enemy unit
+ * in it (Naife's Every Engraving).
  */
 export interface PendingChoice {
   /** The player who chooses (and the reference side for ally/enemy scope). */
   player: PlayerId;
-  /** The unit whose effect this is (for UI labelling and `self` scope). */
+  /** The unit whose effect this is (for UI labelling and `self` scope). A bank rule
+   *  uses `bank:<player>` — no unit is its source. */
   sourceIid: string;
-  kind: 'move' | 'expel' | 'forget';
+  kind: 'move' | 'expel' | 'forget' | 'status' | 'laneDamage';
   scope: TargetScope;
+  /** For `status`. */
+  status?: 'sleep' | 'freeze';
+  /** For `laneDamage`. */
+  amount?: number;
+  /** A unit this choice may not pick (Mask Flip's Freeze goes on ANOTHER enemy). */
+  excludeIid?: string;
+  /** The status doesn't feed Phantom's bank (her own Mask Flip). */
+  noBankStore?: boolean;
+  /** Label for the UI (the bank rule's name). */
+  label?: string;
 }
 
 export interface GameState {
@@ -233,6 +275,18 @@ export interface GameState {
   /** Interactive move/expel choices awaiting player input (drained before play continues). */
   pending?: PendingChoice[];
   /**
+   * Bank choices owed to a player whose bank fired OUTSIDE their own turn (e.g. their bank
+   * filled during the opponent's attack). They become `pending` at the start of that
+   * player's next turn, so the choosing player is always the active one.
+   */
+  deferred?: PendingChoice[];
+  /**
+   * True while the active player's `endTurn` is paused on a bank choice that fired at the
+   * end of their turn (a burst on leftover Manna). Resolving the last pending choice
+   * finishes the turn handoff.
+   */
+  endingTurn?: boolean;
+  /**
    * Units owed a bonus attack (from an `extraAction` effect). Drained by the engine after
    * the triggering action resolves; each bonus attack incurs no retaliation.
    */
@@ -244,9 +298,4 @@ export interface GameState {
   energyOverride?: number;
 }
 
-export const emptyBank = (): Record<Element, number> => ({
-  fire: 0,
-  water: 0,
-  nature: 0,
-  earth: 0,
-});
+

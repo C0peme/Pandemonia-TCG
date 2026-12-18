@@ -33,23 +33,34 @@ export const statModSchema = z
 export type StatMod = z.infer<typeof statModSchema>;
 
 /**
- * Card cost.
- * - `energy`: generic cost, paid from the turn's universal energy.
- * - `element`: optional element-specific requirement, paid from BANKED element energy
- *   (Option A). Bounded by MAX_ELEMENT_COST.
+ * Card cost (Manna rules).
+ * - `energy`: the plain cost, always paid from the turn's Manna.
+ * - `pips`: ability pips. Each pip is paid from the leader's BANK first, and any shortfall
+ *   falls back to the turn's Manna at 1:1. So pips are a discount for a stocked bank, never
+ *   a gate. There is one kind of pip: the four elements were dropped.
+ *
+ * Legacy data (saved custom cards, the `_baseline` snapshot) still spells pips as an
+ * `elements` array of `{ type, amount }`; it is read as the sum of its amounts.
  */
-const elementCostSchema = z
-  .object({ type: elementSchema, amount: z.number().int().min(1).max(RULES.MAX_ELEMENT_COST) })
-  .strict();
-
-export const costSchema = z
+const costObjectSchema = z
   .object({
     energy: z.number().int().min(0),
-    /** One or more element-specific requirements paid from banked element energy. */
-    elements: z.array(elementCostSchema).optional(),
+    pips: z.number().int().min(1).max(RULES.MAX_ELEMENT_COST).optional(),
   })
   .strict();
-export type Cost = z.infer<typeof costSchema>;
+
+export const legacyPips = (raw: unknown): unknown => {
+  if (!raw || typeof raw !== 'object' || !('elements' in (raw as Record<string, unknown>))) return raw;
+  const { elements, ...rest } = raw as { elements?: Array<{ amount?: number }> } & Record<string, unknown>;
+  const total = (elements ?? []).reduce((s, e) => s + (Number(e?.amount) || 0), 0);
+  return total > 0 ? { ...rest, pips: Math.min(total, RULES.MAX_ELEMENT_COST) } : rest;
+};
+
+export const costSchema = z.preprocess(legacyPips, costObjectSchema);
+export type Cost = z.infer<typeof costObjectSchema>;
+
+/** A cost's pip count (0 when it has none). */
+export const pipsOf = (cost: { pips?: number } | undefined): number => cost?.pips ?? 0;
 
 /** When a triggered ability fires. */
 export const triggerSchema = z.enum([
@@ -148,7 +159,7 @@ export const effectSchema = z
       'energy',
       /** Queue +N energy onto the target's NEXT turn only (Producers, Cancerous Growth). */
       'energyNext',
-      /** Fill every one of the target's element banks to its cap (Corpselock's signature). */
+      /** Fill the target leader's bank to its capacity (Corpselock's signature, Stage 4). */
       'bankMax',
       'move',
       'expel',
@@ -211,6 +222,11 @@ export const effectSchema = z
      * (triggered) contexts, which fall back to `element`.
      */
     chooseElement: z.boolean().optional(),
+    /**
+     * For `applyStatus`: this Sleep/Freeze does not feed a bank that stores on enemy
+     * disables (Phantom's Adoration). Set on Phantom's own Masking and Mask Flip.
+     */
+    noBankStore: z.boolean().optional(),
     note: z.string().optional(),
   })
   .strict();
@@ -455,47 +471,60 @@ export const heroPowerSchema = z
   .strict();
 
 /**
- * Per-leader element banking caps. Each element may be banked up to its own cap;
- * there is no global banking limit. The four caps distribute exactly
- * RULES.ELEMENT_CAP_TOTAL slots, each between ELEMENT_CAP_MIN and ELEMENT_CAP_MAX
- * (e.g. 4/2/1/1, 3/3/1/1, or 2/2/2/2).
+ * A leader's bank (Manna constitution). Unspent Manna flows into it at the end of each of
+ * the leader's turns, up to `capacity`; whatever doesn't fit is lost. Banked Manna pays
+ * ability pips. `ability` names the leader's bank rules (when stored, held level, when
+ * full) — hand-coded in engine/bank.ts, because each is a small bespoke trigger.
  */
-export const elementCapsSchema = z
+export const leaderBankSchema = z
   .object({
-    fire: z.number().int().min(RULES.ELEMENT_CAP_MIN).max(RULES.ELEMENT_CAP_MAX),
-    water: z.number().int().min(RULES.ELEMENT_CAP_MIN).max(RULES.ELEMENT_CAP_MAX),
-    nature: z.number().int().min(RULES.ELEMENT_CAP_MIN).max(RULES.ELEMENT_CAP_MAX),
-    earth: z.number().int().min(RULES.ELEMENT_CAP_MIN).max(RULES.ELEMENT_CAP_MAX),
-  })
-  .strict()
-  .refine((c) => c.fire + c.water + c.nature + c.earth === RULES.ELEMENT_CAP_TOTAL, {
-    message: `Element caps must distribute exactly ${RULES.ELEMENT_CAP_TOTAL} slots across the four elements.`,
-  });
-export type ElementCaps = z.infer<typeof elementCapsSchema>;
-
-export const leaderSchema = z
-  .object({
-    id: z.string().min(1),
-    name: z.string().min(1),
-    element: elementSchema,
-    hp: z.number().int().min(1).default(RULES.LEADER_HP),
-    heroPower: heroPowerSchema,
-    /** Per-element banking caps (see elementCapsSchema). Defaults to an even 2/2/2/2 split. */
-    elementCaps: elementCapsSchema.default({ fire: 2, water: 2, nature: 2, earth: 2 }),
-    /**
-     * The card delivered to the player's hand when the Signature unlocks (leader HP
-     * drops to the threshold). It is an ordinary card in the pool — typically a strong,
-     * free (0-cost) spell or unit — never included in a deck.
-     */
-    signatureCardId: z.string().min(1),
-    /**
-     * Optional: a unit card spawned onto this leader's board at game start as their
-     * "leader-unit" (Riku). Its HP mirrors the leader's HP; if it dies, the leader loses.
-     */
-    leaderUnitCardId: z.string().min(1).optional(),
+    capacity: z.number().int().min(1).max(30),
+    ability: z.string().min(1).optional(),
   })
   .strict();
+export type LeaderBank = z.infer<typeof leaderBankSchema>;
+
+/** Legacy leader data carried four element caps; the bank replaced them. */
+const dropLegacyLeaderFields = (raw: unknown): unknown => {
+  if (!raw || typeof raw !== 'object') return raw;
+  const { elementCaps: _caps, ...rest } = raw as Record<string, unknown>;
+  return rest;
+};
+
+export const leaderSchema = z.preprocess(
+  dropLegacyLeaderFields,
+  z
+    .object({
+      id: z.string().min(1),
+      name: z.string().min(1),
+      /** Legacy tint only (and Adventure's store pricing); elements no longer exist in play. */
+      element: elementSchema,
+      hp: z.number().int().min(1).default(RULES.LEADER_HP),
+      /**
+       * Optional skill button. The 13 standard leaders have none (the bank is their skill);
+       * Adventure's house leader and custom leaders may still carry one. A skill's pips are
+       * paid from the bank only.
+       */
+      heroPower: heroPowerSchema.optional(),
+      /** The leader's bank. Defaults to capacity 5 with no rules (custom leaders). */
+      bank: leaderBankSchema.default({ capacity: 5 }),
+      /**
+       * The card delivered to the player's hand when the Signature unlocks (leader HP
+       * drops to the threshold). It is an ordinary card in the pool — typically a strong,
+       * free (0-cost) spell or unit — never included in a deck.
+       */
+      signatureCardId: z.string().min(1),
+      /**
+       * Optional: the leader-unit card only this leader may put in a deck (at most one
+       * copy). When the deck holds it, it starts on the board instead of in the library,
+       * its HP is the leader's, and if it dies the leader loses.
+       */
+      leaderUnitCardId: z.string().min(1).optional(),
+    })
+    .strict(),
+);
 export type Leader = z.infer<typeof leaderSchema>;
+export type HeroPower = z.infer<typeof heroPowerSchema>;
 
 // --- Deck ---
 

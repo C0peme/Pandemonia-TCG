@@ -162,6 +162,14 @@ export const buffUnit = (
   u.maxHp = Math.max(1, u.maxHp + dH);
   u.hp = Math.min(u.maxHp, u.hp + dH);
   events.push({ t: 'buff', iid: u.iid, attack: dA, hp: dH });
+  // Noctua's Artificer's Echo (bank at 2+, flagged by refreshBankAuras): any gain brings
+  // +1/+1 more. Applied directly, so the extra never echoes again.
+  if (isGain && u.bankEcho) {
+    addAttack(u, 1);
+    u.maxHp += 1;
+    u.hp += 1;
+    events.push({ t: 'buff', iid: u.iid, attack: 1, hp: 1 });
+  }
   return true;
 };
 

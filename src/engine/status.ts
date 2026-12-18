@@ -74,6 +74,8 @@ export interface StatusParams {
   sleepHeal?: number;
   /** Shield instances to add. */
   shield?: number;
+  /** This Sleep/Freeze does not feed Phantom's Adoration (her own Masking / Mask Flip). */
+  noBankStore?: boolean;
 }
 
 /**
@@ -140,7 +142,7 @@ export const applyStatus = (
       u.status.freeze = RULES.FREEZE_DURATION;
       break;
   }
-  events.push({ t: 'statusApplied', iid: u.iid, status, victim: u.owner });
+  events.push({ t: 'statusApplied', iid: u.iid, status, victim: u.owner, ...(params.noBankStore ? { noStore: true } : {}) });
 };
 
 /**

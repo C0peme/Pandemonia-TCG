@@ -9,8 +9,8 @@ import type { Deck } from '@cards/schema';
 import { createRng, shuffle, type Rng } from '@engine/rng';
 import { createUnitInstance } from '@engine/board';
 import { beginTurn } from '@engine/turn';
+import { initialBank } from '@engine/bank';
 import {
-  emptyBank,
   type CardInstance,
   type GameState,
   type Lanes,
@@ -39,7 +39,15 @@ const buildPlayer = (
   iidStart: number,
 ): { player: PlayerState; rng: Rng; nextIid: number } => {
   let iid = iidStart;
-  const instances: CardInstance[] = expandDeck(deck).map((cardId) => ({
+  const leader = registry.leaders.get(deck.leaderId);
+  if (!leader) throw new Error(`Deck references unknown leader: ${deck.leaderId}`);
+
+  // The leader-unit (Ring Leader, Incarnate) is an optional deck card. When the deck holds
+  // it, it starts on the board instead of in the library: the leader plays one card fewer.
+  const ids = expandDeck(deck);
+  const luIdx = leader.leaderUnitCardId ? ids.indexOf(leader.leaderUnitCardId) : -1;
+  if (luIdx >= 0) ids.splice(luIdx, 1);
+  const instances: CardInstance[] = ids.map((cardId) => ({
     iid: `c${iid++}`,
     cardId,
   }));
@@ -47,13 +55,10 @@ const buildPlayer = (
   const hand = shuffled.slice(0, RULES.STARTING_HAND);
   const library = shuffled.slice(RULES.STARTING_HAND);
 
-  const leader = registry.leaders.get(deck.leaderId);
-  if (!leader) throw new Error(`Deck references unknown leader: ${deck.leaderId}`);
-
   const lanes = emptyLanes();
-  // Riku-style leaders manifest as a board unit at game start: its HP mirrors leaderHp
+  // The leader-unit manifests as a board unit at game start: its HP mirrors leaderHp
   // (set to the leader's starting HP) and its death ends the game.
-  if (leader.leaderUnitCardId) {
+  if (luIdx >= 0 && leader.leaderUnitCardId) {
     const card = registry.cards.get(leader.leaderUnitCardId);
     if (!card || card.type !== 'unit') {
       throw new Error(`Leader ${leader.id} references invalid leaderUnitCardId: ${leader.leaderUnitCardId}`);
@@ -77,8 +82,7 @@ const buildPlayer = (
       signaturePending: false,
       signatureGranted: false,
       energy: 0,
-      bank: emptyBank(),
-      elementCaps: { ...leader.elementCaps },
+      ...initialBank(leader.bank),
       hand,
       deck: library,
       discard: [],

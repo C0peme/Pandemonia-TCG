@@ -18,7 +18,7 @@ describe('store pricing', () => {
     // 25 + 15*2 = 55, off-element
     expect(buyPrice(unit({ element: 'water' }), 'fire')).toBe(55);
     // with 2 pips: 55 + 20 = 75
-    expect(buyPrice(unit({ element: 'water', cost: { energy: 2, elements: [{ type: 'water', amount: 2 }] } }), 'fire')).toBe(75);
+    expect(buyPrice(unit({ element: 'water', cost: { energy: 2, pips: 2 } }), 'fire')).toBe(75);
   });
 
   it('discounts leader-element cards 20%', () => {

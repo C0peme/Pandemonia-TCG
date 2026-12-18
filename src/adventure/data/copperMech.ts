@@ -75,7 +75,7 @@ export const copperMechLeader = (base: Registry): Leader => {
     name: COPPER_MECH_NAME,
     element: 'earth',
     hp: COPPER_MECH_HP,
-    elementCaps: { fire: 4, water: 4, nature: 4, earth: 4 },
+    bank: { capacity: 13, ability: 'copperHoard' },
     signatureCardId: placeholder,
     heroPower: {
       name: 'Overclock',

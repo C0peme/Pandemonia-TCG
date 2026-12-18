@@ -97,16 +97,22 @@ describe('playUnit', () => {
     expect(lane.back?.cardId).toBe('twins');
   });
 
-  it('pays an element cost from the bank', () => {
-    const s = withHand(5, [{ iid: 'h1', cardId: 'titan' }]);
-    s.players[0].bank.fire = 2;
+  it('pays pips from the bank first, and the shortfall in Manna', () => {
+    const s = withHand(7, [{ iid: 'h1', cardId: 'titan' }]); // 5 Manna + 2 pips
+    s.players[0].bank = 2;
     const ok = applyAction(testRegistry, s, { type: 'playUnit', iid: 'h1', lane: 'ground1' });
     expect(ok.state.players[0].lanes.ground1.front?.cardId).toBe('titan');
-    expect(ok.state.players[0].bank.fire).toBe(0);
+    expect(ok.state.players[0].bank).toBe(0);
+    expect(ok.state.players[0].energy).toBe(2);
 
-    const s2 = withHand(5, [{ iid: 'h1', cardId: 'titan' }]);
-    s2.players[0].bank.fire = 1; // not enough banked fire
-    const bad = applyAction(testRegistry, s2, { type: 'playUnit', iid: 'h1', lane: 'ground1' });
+    const s2 = withHand(7, [{ iid: 'h1', cardId: 'titan' }]);
+    s2.players[0].bank = 1; // one pip short: paid in Manna
+    const short = applyAction(testRegistry, s2, { type: 'playUnit', iid: 'h1', lane: 'ground1' });
+    expect(short.state.players[0].bank).toBe(0);
+    expect(short.state.players[0].energy).toBe(1);
+
+    const s3 = withHand(6, [{ iid: 'h1', cardId: 'titan' }]);
+    const bad = applyAction(testRegistry, s3, { type: 'playUnit', iid: 'h1', lane: 'ground1' });
     expect(bad.events[0]?.t).toBe('error');
   });
 });
@@ -181,11 +187,18 @@ describe('endTurn', () => {
     expect(state.players[0].energy).toBe(2);
   });
 
-  it('banks leftover energy on end of turn', () => {
+  it('stores leftover Manna in the bank at the end of the turn', () => {
     const s = blankState(); // first player, round 1 -> no combat
-    s.players[0].energy = 3;
-    const { state } = applyAction(testRegistry, s, { type: 'endTurn', bank: { fire: 2 } });
-    expect(state.players[0].bank.fire).toBe(2);
+    s.players[0].energy = 2;
+    const { state } = applyAction(testRegistry, s, { type: 'endTurn' });
+    expect(state.players[0].bank).toBe(2);
+  });
+
+  it('stores at most 2 leftover Manna at the end of the turn', () => {
+    const s = blankState();
+    s.players[0].energy = 4;
+    const { state } = applyAction(testRegistry, s, { type: 'endTurn' });
+    expect(state.players[0].bank).toBe(2);
   });
 
   it('a Sleep applied to a unit costs it its NEXT attack, not zero turns', () => {
@@ -215,29 +228,23 @@ describe('legalActions', () => {
 });
 
 describe('endTurn banking', () => {
-  it('clamps an over-cap banking choice instead of erroring', () => {
-    // Regression: an over-cap banking request used to ERROR, which left the turn un-ended and
-    // made the AI driver re-loop combat forever. Banking must clamp to what fits and hand off.
-    // (This was originally provoked via a Producer topping the element up first; Producers now
-    // add GENERIC energy and never touch a bank, so the overflow is set up directly.)
+  it('loses leftover Manna that does not fit in the bank', () => {
     const s = blankState();
     s.players[0].energy = 3;
-    s.players[0].bank.fire = 1; // fire cap is 2 (default 2/2/2/2) → one slot left
-
-    const { state, events } = applyAction(testRegistry, s, { type: 'endTurn', bank: { fire: 3 } });
+    s.players[0].bank = 4; // capacity 5 → one slot left
+    const { state, events } = applyAction(testRegistry, s, { type: 'endTurn' });
     expect(events.some((e) => e.t === 'error')).toBe(false);
-    expect(state.active).toBe(1); // the turn actually handed off
-    expect(state.players[0].bank.fire).toBe(2); // clamped to the cap, not 4
+    expect(state.active).toBe(1);
+    expect(state.players[0].bank).toBe(5);
   });
 
-  it('a Producer adds generic energy and leaves the banking choice intact', () => {
+  it('a Producer queues generic Manna and the leftover still stores', () => {
     const s = blankState();
     s.players[0].energy = 2;
-    s.players[0].bank.fire = 1;
+    s.players[0].bank = 1;
     place(s, 0, 'ground1', unit({ owner: 0, cardId: 'kiln', attack: 0, hp: 3, keywords: { producer: { amount: 1 } } }));
-
-    const { state, events } = applyAction(testRegistry, s, { type: 'endTurn', bank: { fire: 1 } });
+    const { state, events } = applyAction(testRegistry, s, { type: 'endTurn' });
     expect(events.some((e) => e.t === 'error')).toBe(false);
-    expect(state.players[0].bank.fire).toBe(2); // the banking choice alone filled the cap
+    expect(state.players[0].bank).toBe(3);
   });
 });

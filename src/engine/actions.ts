@@ -26,7 +26,9 @@ export type Action =
    * player's units resolve combat before the turn passes. `bank` optionally overflows
    * leftover energy into banked elements.
    */
-  | { type: 'endTurn'; bank?: Partial<Record<Element, number>>; sniperChoices?: Partial<Record<string, LaneId>> }
+  | { type: 'endTurn'; sniperChoices?: Partial<Record<string, LaneId>> }
+  /** Save the bank: pay pips from this turn's Manna first (bank only for the shortfall). */
+  | { type: 'setBankSave'; save: boolean }
   /** Move any unit on the board to a different lane (used by Mover-keyword on-play effect). */
   | { type: 'moveUnit'; targetIid: string; toLane: LaneId }
   /**

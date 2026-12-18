@@ -119,7 +119,7 @@ export const rollEncounter = (base: Registry, node: MapNode, act: number, enemyH
     const cost = (id: string): number => {
       const card = base.cards.get(id);
       if (!card) return 99;
-      return card.cost.energy + (card.cost.elements ?? []).reduce((s, e) => s + e.amount, 0);
+      return card.cost.energy + (card.cost.pips ?? 0);
     };
     const ids = roll.shuffle(expandDeck(archetype)).sort((a, b) => cost(a) - cost(b));
     enemyDeck = {

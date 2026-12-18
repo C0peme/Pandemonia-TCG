@@ -15,13 +15,13 @@ describe('triggered effects (At entry / Before attacking / At end / At start of 
     expect(s.players[0].leaderHp).toBe(22); // healed own leader, not the enemy
   });
 
-  it('"At start of turn" energy with an element banks that element (Producer)', () => {
+  it('"At start of turn" energy with an element stores into the bank', () => {
     const s = blankState();
     const u = unit({ owner: 0, attack: 1, hp: 3 });
     u.startOfTurn = [{ kind: 'energy', amount: 1, element: 'fire' }];
     place(s, 0, 'ground1', u);
     resolveStartOfTurn(s, 0, []);
-    expect(s.players[0].bank.fire).toBe(1);
+    expect(s.players[0].bank).toBe(1);
   });
 
   it('"Before attacking" effects fire ahead of the strike', () => {

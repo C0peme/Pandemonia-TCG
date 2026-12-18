@@ -125,7 +125,7 @@ const ROUTE_WEIGHT: Record<MapNode['kind'], number> = {
 const cardWeight = (registry: Registry, cardId: string): number => {
   const card = registry.cards.get(cardId);
   if (!card) return 0;
-  return card.cost.energy + (card.cost.elements ?? []).reduce((s, e) => s + e.amount, 0);
+  return card.cost.energy + (card.cost.pips ?? 0);
 };
 
 /**

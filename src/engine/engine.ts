@@ -5,7 +5,7 @@
  * Wave 1 fully implements playUnit + endTurn (which declares the attack); spells,
  * foundations, environments, and hero powers are stubbed for later waves.
  */
-import { ELEMENTS, LANES, type LaneId } from '@engine/constants';
+import { LANES, type LaneId } from '@engine/constants';
 import type { Registry } from '@cards/registry';
 import type { Card, Cost, Effect, SpellCard, UnitCard } from '@cards/schema';
 import type { Action, LanePosition, TargetRef } from '@engine/actions';
@@ -14,7 +14,8 @@ import { refreshLaneEnvironment } from '@engine/environment';
 import { resolveCombat, resolveExtraAction } from '@engine/combat';
 import { applyEffects, applyOnPlayEffects, processDeaths } from '@engine/effects';
 import { damageLeader, reconcileLeaderUnit } from '@engine/damage';
-import { applyBanking, canAfford, settleCost } from '@engine/energy';
+import { canAfford, settleCost } from '@engine/energy';
+import { bankEndOfTurn, damageEnemyLane, recheckBursts, refreshBankAuras, runBankTriggers } from '@engine/bank';
 import { addCardToHand, forgetCard } from '@engine/hand';
 import { resolveEndOfTurn } from '@engine/endOfTurn';
 import type { ApplyResult, GameEvent } from '@engine/events';
@@ -128,6 +129,7 @@ const playUnit = (
   payInline(player, effUnitCost);
   player.hand.splice(idx, 1);
   const unit = makeUnit(def, inst, draft.active, drowning);
+  if (player.doubleNext) doubleStats(player, unit);
   // Placing in front when a unit is already there (Double Team swap): push existing front to back.
   if (slot === 'front' && laneObj.front) {
     laneObj.back = laneObj.front;
@@ -225,11 +227,20 @@ const playFoundation = (
   payInline(player, effFoundCost);
   player.hand.splice(idx, 1);
   laneObj.standaloneFoundation = makeFoundationUnit(def, inst, draft.active);
+  if (player.doubleNext) doubleStats(player, laneObj.standaloneFoundation);
 
   return {
     state: draft,
     events: [{ t: 'foundationPlaced', player: draft.active, cardId: def.id, hostIid: '' }],
   };
+};
+
+/** Aleph's Perfectionist: double a freshly played body's stats, once. */
+const doubleStats = (player: PlayerState, unit: UnitInstance): void => {
+  addAttack(unit, unit.attack);
+  unit.maxHp *= 2;
+  unit.hp *= 2;
+  delete player.doubleNext;
 };
 
 /** Pay a cost in-place on a draft player (caller must have checked affordability).
@@ -332,23 +343,31 @@ const heroPower = (
   const player = draft.players[draft.active];
   const leader = registry.leaders.get(player.leaderId);
   if (!leader) return err(state, `Unknown leader: ${player.leaderId}`);
+  const skill = leader.heroPower;
+  if (!skill) return err(state, `${leader.name} has no Leader Skill (the bank is their skill)`);
 
-  // Once-per-turn (regular skills), the bank-only pip gate (elemental skills), energy and
-  // the non-lethal HP cost — one shared rule, see leaderSkill.ts.
-  const usable = canUseSkill(player, leader.heroPower);
+  // Once-per-turn (no-pip skills), the bank-only pip gate (pip skills), Manna and the
+  // non-lethal HP cost — one shared rule, see leaderSkill.ts.
+  const usable = canUseSkill(player, skill);
   if (!usable.ok) return err(state, usable.reason ?? 'Cannot use Leader Skill');
-  const hpCost = leader.heroPower.hpCost ?? 0;
+  const hpCost = skill.hpCost ?? 0;
 
-  payInline(player, leader.heroPower.cost);
+  payForSkill(player, skill.cost);
   player.heroPowerUsed = true;
 
   const events: GameEvent[] = [{ t: 'heroPower', player: draft.active }];
   // Route the HP cost through damageLeader so it can unlock the caster's own Signature.
   if (hpCost > 0) damageLeader(draft, draft.active, hpCost, events, registry);
-  const error = applyEffects(draft, draft.active, leader.heroPower.effects, targets ?? [], lane, events, registry);
+  const error = applyEffects(draft, draft.active, skill.effects, targets ?? [], lane, events, registry);
   if (error) return err(state, error);
   checkGameOver(draft, events);
   return { state: draft, events };
+};
+
+/** A skill's pips come from the bank ONLY (canUseSkill checked it holds them). */
+const payForSkill = (player: PlayerState, cost: Cost): void => {
+  player.bank -= cost.pips ?? 0;
+  player.energy -= cost.energy;
 };
 
 const moveUnit = (registry: Registry, state: GameState, targetIid: string, toLane: LaneId): ApplyResult => {
@@ -376,11 +395,20 @@ const resolvePending = (registry: Registry, state: GameState, targetIid: string 
   const pc = state.pending?.[0];
   if (!pc) return err(state, 'No pending choice to resolve');
 
+  // Every Engraving picks a LANE, not a unit.
+  if (pc.kind === 'laneDamage') {
+    const draft: GameState = structuredClone(state);
+    const events: GameEvent[] = [];
+    if (toLane) damageEnemyLane(draft, pc.player, toLane, pc.amount ?? 0, events, registry);
+    dropPending(draft);
+    return finishIfEnding(registry, draft, events);
+  }
+
   // Skip this activation (e.g. no legal target on the board).
   if (!targetIid) {
     const draft: GameState = structuredClone(state);
     dropPending(draft);
-    return { state: draft, events: [] };
+    return finishIfEnding(registry, draft, []);
   }
 
   const draft: GameState = structuredClone(state);
@@ -390,12 +418,21 @@ const resolvePending = (registry: Registry, state: GameState, targetIid: string 
   if (pc.scope === 'self' && targetIid !== pc.sourceIid) return err(state, 'Must target this unit');
   if (pc.scope === 'ally' && !isAlly) return err(state, 'Must target an ally');
   if (pc.scope === 'enemy' && isAlly) return err(state, 'Must target an enemy');
+  if (pc.excludeIid && targetIid === pc.excludeIid) return err(state, 'Pick a different unit');
 
   const events: GameEvent[] = [];
   if (pc.kind === 'move') {
     if (!toLane) return err(state, 'Move requires a destination lane');
     const error = relocateUnit(registry, draft, loc, toLane, events);
     if (error) return err(state, error);
+  } else if (pc.kind === 'status') {
+    // A status choice (Mask Flip's Sleep). A second queued status half from the same source is
+    // told to pick ANOTHER unit.
+    const fx: Effect[] = [{ kind: 'applyStatus', status: pc.status ?? 'sleep', target: 'enemy', ...(pc.noBankStore ? { noBankStore: true } : {}) }];
+    const error = applyEffects(draft, pc.player, fx, [{ kind: 'unit', iid: targetIid }], undefined, events, registry);
+    if (error) return err(state, error);
+    const next = draft.pending?.[1];
+    if (next && next.kind === 'status' && next.sourceIid === pc.sourceIid) next.excludeIid = targetIid;
   } else if (pc.kind === 'forget') {
     vacateSlot(draft.players[loc.owner].lanes[loc.lane], loc.slot);
     forgetCard(draft, loc.owner, { iid: loc.unit.iid, cardId: loc.unit.cardId }, events);
@@ -406,15 +443,31 @@ const resolvePending = (registry: Registry, state: GameState, targetIid: string 
     addCardToHand(draft, loc.owner, { iid: loc.unit.iid, cardId: loc.unit.cardId }, events);
   }
   dropPending(draft);
-  return { state: draft, events };
+  return finishIfEnding(registry, draft, events);
+};
+
+/**
+ * If this choice was the last one an end-of-turn bank burst asked for, finish the turn
+ * handoff that `endTurn` paused on.
+ */
+const finishIfEnding = (registry: Registry, draft: GameState, events: GameEvent[]): ApplyResult => {
+  if (!draft.endingTurn || draft.pending?.length) return { state: draft, events };
+  checkGameOver(draft, events);
+  if (draft.phase === 'ended') return { state: draft, events };
+  // A choice can set off another store (a moved unit, a kill): settle the bank first, and
+  // pause again if that asked for more.
+  runBankTriggers(draft, events, registry);
+  if (draft.pending?.length) return { state: draft, events };
+  delete draft.endingTurn;
+  return handOff(registry, draft, events);
 };
 
 const endTurn = (
   registry: Registry,
   state: GameState,
-  bankChoice: Partial<Record<'fire' | 'water' | 'nature' | 'earth', number>> | undefined,
   sniperChoices?: Partial<Record<string, LaneId>>,
 ): ApplyResult => {
+  if (state.pending?.length) return err(state, 'Resolve the pending choice first');
   const events: GameEvent[] = [];
   let working = state;
 
@@ -435,16 +488,28 @@ const endTurn = (
   resolveEndOfTurn(working, working.active, events, registry);
   if (checkGameOver(working, events)) return { state: working, events };
 
-  // Banking: overflow leftover energy into chosen elements (clamped to caps/energy; never fails).
-  const active = working.players[working.active];
-  const banked = applyBanking(active, bankChoice ?? {});
-  for (const [el, amt] of Object.entries(banked.applied)) {
-    if (amt) events.push({ t: 'bank', player: working.active, element: el as never, amount: amt });
+  // The bank: what combat fed it, then the end-of-turn rules, then leftover Manna flows in
+  // (up to capacity; the rest is lost). A burst that needs the player's choice pauses the
+  // handoff here until they've made it (`finishIfEnding`).
+  runBankTriggers(working, events, registry);
+  bankEndOfTurn(working, working.active, events, registry);
+  runBankTriggers(working, events, registry);
+  if (checkGameOver(working, events)) return { state: working, events };
+  if (working.pending?.length) {
+    working.endingTurn = true;
+    return { state: working, events };
   }
+  return handOff(registry, working, events);
+};
+
+/** The second half of `endTurn`: clear the turn's modifiers and begin the opponent's turn. */
+const handOff = (registry: Registry, draft: GameState, events: GameEvent[]): ApplyResult => {
+  let working = draft;
+  const active = working.players[working.active];
   // Temporary cost modifiers (e.g. Anti Magic Field) last exactly the affected player's
   // turn, so clear the ending player's `costMods` now. `costBase` (persistent run-long
   // discounts) is deliberately left untouched.
-  working = replacePlayer(working, { ...active, bank: banked.bank, costMods: { unit: 0, spell: 0, foundation: 0, environment: 0 } });
+  working = replacePlayer(working, { ...active, costMods: { unit: 0, spell: 0, foundation: 0, environment: 0 } });
   events.push({ t: 'endTurn', player: working.active });
 
   // Handoff.
@@ -496,7 +561,12 @@ export const applyAction = (
       case 'heroPower':
         return heroPower(registry, state, action.targets, action.lane);
       case 'endTurn':
-        return endTurn(registry, state, action.bank, action.sniperChoices);
+        return endTurn(registry, state, action.sniperChoices);
+      case 'setBankSave': {
+        const draft: GameState = structuredClone(state);
+        draft.players[draft.active].bankSave = action.save;
+        return { state: draft, events: [] };
+      }
       case 'moveUnit':
         return moveUnit(registry, state, action.targetIid, action.toLane);
       case 'resolvePending':
@@ -511,7 +581,7 @@ export const applyAction = (
         const draft: GameState = structuredClone(state);
         const p = draft.players[draft.active];
         p.energy = 999;
-        p.bank = { fire: 999, water: 999, nature: 999, earth: 999 };
+        p.bank = p.bankCap;
         return { state: draft, events: [] };
       }
       case 'debugPlaceUnit': {
@@ -629,7 +699,26 @@ export const applyAction = (
   })();
 
   // Resolve any bonus attacks the action queued (unless it errored and left state intact).
-  return result.state.phase === 'ended' ? result : drainExtraActions(registry, result);
+  const done = result.state.phase === 'ended' ? result : drainExtraActions(registry, result);
+  if (done.state === state || done.events.some((e) => e.t === 'error')) return done;
+  return settleBank(registry, done);
+};
+
+/**
+ * After every action: feed the banks from what happened, fire any burst that was waiting,
+ * and make held levels true for the banks as they now stand. `result.state` is always a
+ * fresh draft here, so it is mutated in place.
+ */
+const settleBank = (registry: Registry, result: ApplyResult): ApplyResult => {
+  const draft = result.state;
+  if (draft.phase !== 'ended') {
+    runBankTriggers(draft, result.events, registry);
+    recheckBursts(draft, result.events, registry);
+    runBankTriggers(draft, result.events, registry);
+    checkGameOver(draft, result.events);
+  }
+  refreshBankAuras(draft);
+  return result;
 };
 
 // --- Move generator -------------------------------------------------------------------
@@ -689,9 +778,7 @@ const effectTargetRefs = (
   if (kind === 'draw' || kind === 'forget' || kind === 'summon' || kind === 'conjure' || kind === 'costMod' || kind === 'custom') {
     return null;
   }
-  if (kind === 'energy') {
-    return effect.chooseElement ? ELEMENTS.map((element) => ({ kind: 'element', element })) : null;
-  }
+  if (kind === 'energy' || kind === 'energyNext' || kind === 'bankMax') return null;
   // Targeted unit/leader effect — pick the side from the scope, else from polarity.
   const ownSide =
     scope === 'ally' || scope === 'lane-ally' || scope === 'self'
@@ -764,11 +851,11 @@ const spellPlays = (state: GameState, player: PlayerState, iid: string, def: Spe
 };
 
 const heroPowerPlays = (registry: Registry, state: GameState, player: PlayerState): Action[] => {
-  const leader = registry.leaders.get(player.leaderId);
-  if (!leader || !canUseSkill(player, leader.heroPower).ok) return [];
-  const combos = targetCombos(state, leader.heroPower.effects);
+  const skill = registry.leaders.get(player.leaderId)?.heroPower;
+  if (!skill || !canUseSkill(player, skill).ok) return [];
+  const combos = targetCombos(state, skill.effects);
   if (!combos) return [];
-  const lanes: Array<LaneId | undefined> = leader.heroPower.effects.some((e) => e.kind === 'move') ? [...LANES] : [undefined];
+  const lanes: Array<LaneId | undefined> = skill.effects.some((e) => e.kind === 'move') ? [...LANES] : [undefined];
   const out: Action[] = [];
   for (const targets of combos)
     for (const lane of lanes)
@@ -781,12 +868,17 @@ const pendingActions = (state: GameState): Action[] => {
   const pc = state.pending?.[0];
   if (!pc) return [];
   const out: Action[] = [{ type: 'resolvePending' }]; // skip this activation
+  if (pc.kind === 'laneDamage') {
+    for (const lane of LANES) out.push({ type: 'resolvePending', toLane: lane });
+    return out;
+  }
   const pool =
     pc.scope === 'self' ? unitsOnSide(state, pc.player).filter((u) => u.iid === pc.sourceIid)
     : pc.scope === 'ally' ? unitsOnSide(state, pc.player)
     : pc.scope === 'enemy' ? unitsOnSide(state, opponentOf(pc.player))
     : [...unitsOnSide(state, 0), ...unitsOnSide(state, 1)];
   for (const u of pool) {
+    if (u.iid === pc.excludeIid) continue;
     if (pc.kind === 'move') for (const lane of LANES) out.push({ type: 'resolvePending', targetIid: u.iid, toLane: lane });
     else out.push({ type: 'resolvePending', targetIid: u.iid });
   }
@@ -802,7 +894,7 @@ const validate = (registry: Registry, state: GameState, candidates: Action[]): A
     if (seen.has(key)) continue;
     seen.add(key);
     // endTurn and the pending-skip can't meaningfully "fail" — keep them unconditionally.
-    if (a.type === 'endTurn' || (a.type === 'resolvePending' && a.targetIid === undefined)) {
+    if (a.type === 'endTurn' || (a.type === 'resolvePending' && a.targetIid === undefined && a.toLane === undefined)) {
       out.push(a);
       continue;
     }

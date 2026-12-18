@@ -176,23 +176,12 @@ describe('chooseAction — pending move/expel', () => {
 });
 
 describe('endTurnChoices', () => {
-  it('banks leftover energy toward an element the hand demands', () => {
-    const s = withHand(3, ['titan']); // Titan needs 2 banked fire
-    const { bank } = endTurnChoices(testRegistry, s);
-    expect(bank?.fire).toBe(2);
-    const total = Object.values(bank ?? {}).reduce((a, b) => a + b, 0);
-    expect(total).toBeLessThanOrEqual(3); // never banks more than leftover energy
-  });
-
-  it('pre-banks toward an element the deck (not yet the hand) will demand', () => {
-    // Hand is empty, but a Titan sits in the deck needing 2 banked fire. With spare energy and
-    // nothing to spend it on, the AI should bank toward fire rather than waste it.
-    const s = blankState();
-    s.players[0].energy = 1;
-    s.players[0].hand = [];
-    s.players[0].deck = [{ iid: 'd0', cardId: 'titan' }];
-    const { bank } = endTurnChoices(testRegistry, s);
-    expect(bank?.fire).toBe(1);
+  it('has no banking choice to make: leftover Manna stores on its own', () => {
+    const s = withHand(3, ['titan']);
+    const choices = endTurnChoices(testRegistry, s);
+    expect(choices).not.toHaveProperty('bank');
+    const after = applyAction(testRegistry, s, { type: 'endTurn', ...choices }).state;
+    expect(after.players[0].bank).toBe(2); // at most 2 leftover Manna goes in
   });
 
   it('aims a sniper at a lane it can kill into', () => {

@@ -7,7 +7,6 @@ import { parseCard, parseDeck, parseLeader, type Card, type Deck, type Effect, t
 import { LANES, RULES, type Element, type LaneId } from '@engine/constants';
 import { createRng } from '@engine/rng';
 import {
-  emptyBank,
   type GameState,
   type Lanes,
   type PlayerId,
@@ -82,7 +81,7 @@ const cardDefs: Card[] = [
     name: 'Titan',
     type: 'unit',
     element: 'fire',
-    cost: { energy: 5, elements: [{ type: 'fire', amount: 2 }] },
+    cost: { energy: 5, pips: 2 },
     attack: 6,
     hp: 6,
   }),
@@ -270,8 +269,8 @@ const blankPlayer = (id: PlayerId): PlayerState => ({
   signaturePending: false,
   signatureGranted: false,
   energy: 0,
-  bank: emptyBank(),
-  elementCaps: { fire: 2, water: 2, nature: 2, earth: 2 },
+  bank: 0,
+  bankCap: 5,
   hand: [],
   deck: [],
   discard: [],

@@ -9,6 +9,7 @@ import { resolveStartOfTurn } from '@engine/endOfTurn';
 import type { GameEvent } from '@engine/events';
 import { grantSignatureIfRoom } from '@engine/signature';
 import { resolveDeckRaid } from '@engine/raid';
+import { bankStartOfTurn } from '@engine/bank';
 import type { GameState, PlayerId } from '@engine/types';
 import type { Registry } from '@cards/registry';
 
@@ -22,7 +23,7 @@ export const beginTurn = (state: GameState, player: PlayerId, registry?: Registr
   const events: GameEvent[] = [{ t: 'turnStart', player, round: state.round }];
   const p = state.players[player];
 
-  // Universal energy for the turn equals the current round number, unless a boss curse
+  // Manna for the turn equals the current round number (leylines gather as the fight goes on), unless a boss curse
   // (Adventure only) fixes it to a constant. `energyNext` (queued by Producers and
   // Cancerous Growth) is added on top and consumed here — it is a one-turn carry, so it
   // must be cleared in the same breath or it would repeat every round.
@@ -60,5 +61,9 @@ export const beginTurn = (state: GameState, player: PlayerId, registry?: Registr
 
   // Deliver a pending Signature card if the hand now has room.
   grantSignatureIfRoom(next, player, events);
+
+  // The bank's start-of-turn rules (Watchful Eye, Spreading Cancer), choices it owed this
+  // player from the opponent's turn, and any burst that was waiting for a new turn.
+  bankStartOfTurn(next, player, events, registry);
   return { state: next, events };
 };

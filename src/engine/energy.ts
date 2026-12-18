@@ -1,23 +1,21 @@
 /**
- * Energy & banking — the revised cost model (see docs/build-plan.md).
+ * Manna & the bank — the cost model.
  *
- * - The turn's universal `energy` pays a card's generic `cost.energy` and counts as
- *   any element for the generic portion.
- * - A card's optional element-specific cost is paid from BANKED element energy FIRST, and
- *   any shortfall falls back to the turn's generic `energy` at 1:1. So element costs are a
- *   DISCOUNT, never a gate: an ability card is cheaper when you have committed to its
- *   element, and simply costs its full face value when you have not. Nothing in a hand is
- *   ever uncastable for want of the right bank.
- * - Banking has no global cap; each element is capped individually by the player's
- *   per-element caps (`player.elementCaps`), which come from their leader.
+ * - The turn's Manna (`player.energy`, which still equals the round number) pays a card's
+ *   plain `cost.energy`.
+ * - A card's ability `pips` are paid from the leader's BANK first, and any shortfall falls
+ *   back to the turn's Manna at 1:1. So pips are a DISCOUNT for a stocked bank, never a gate:
+ *   nothing in a hand is ever uncastable for want of banked Manna.
+ * - `bankSave` flips the order for pips: Manna first, bank only for the shortfall. Held-level
+ *   leaders use it to keep their level while they spend.
+ * - Corpselock's bank pays FULL costs (`bankPaysAll` in bank.ts): plain cost too, after Manna.
+ *
+ * Unspent Manna flows into the bank at the end of the leader's turn, up to `bankCap`
+ * (see `storeBank` in bank.ts); whatever doesn't fit is lost.
  */
 import type { Cost } from '@cards/schema';
-import type { Element } from '@engine/constants';
-import { RULES } from '@engine/constants';
+import { bankPaysAll } from '@engine/bankAbilities';
 import type { PlayerState } from '@engine/types';
-
-export const bankTotal = (bank: Record<Element, number>): number =>
-  bank.fire + bank.water + bank.nature + bank.earth;
 
 export interface AffordResult {
   ok: boolean;
@@ -25,34 +23,48 @@ export interface AffordResult {
 }
 
 /**
- * How a cost actually gets paid: each element requirement draws from that element's bank
- * first, and whatever the bank cannot cover is topped up from generic `energy` at 1:1.
- * Shared by `canAfford` and `payCost` so the check and the charge can never disagree.
+ * How a cost actually gets paid. Shared by `canAfford` and `payCost` so the check and the
+ * charge can never disagree. `energy` may come back negative: that means "can't afford".
  */
-export const settleCost = (
-  player: PlayerState,
-  cost: Cost,
-): { energy: number; bank: Record<Element, number> } => {
-  const bank = { ...player.bank };
-  let energy = player.energy - cost.energy;
-  for (const req of cost.elements ?? []) {
-    const fromBank = Math.min(bank[req.type], req.amount);
-    bank[req.type] -= fromBank;
-    energy -= req.amount - fromBank; // shortfall paid in generic energy
+export const settleCost = (player: PlayerState, cost: Cost): { energy: number; bank: number } => {
+  let bank = player.bank;
+  let energy = player.energy;
+  const pips = cost.pips ?? 0;
+  if (bankPaysAll(player)) {
+    // Corpselock: Manna first, then the bank covers whatever is left, plain cost included.
+    const total = cost.energy + pips;
+    const fromEnergy = Math.min(Math.max(0, energy), total);
+    energy -= fromEnergy;
+    const fromBank = Math.min(bank, total - fromEnergy);
+    bank -= fromBank;
+    energy -= total - fromEnergy - fromBank; // negative = unaffordable
+    return { energy, bank };
+  }
+  energy -= cost.energy;
+  if (player.bankSave) {
+    const fromEnergy = Math.min(Math.max(0, energy), pips);
+    energy -= fromEnergy;
+    const fromBank = Math.min(bank, pips - fromEnergy);
+    bank -= fromBank;
+    energy -= pips - fromEnergy - fromBank;
+  } else {
+    const fromBank = Math.min(bank, pips);
+    bank -= fromBank;
+    energy -= pips - fromBank; // shortfall paid in Manna
   }
   return { energy, bank };
 };
 
+/** Total Manna a cost needs beyond what the bank can cover. */
+const mannaNeeded = (player: PlayerState, cost: Cost): number => {
+  const pips = cost.pips ?? 0;
+  if (bankPaysAll(player)) return Math.max(0, cost.energy + pips - player.bank);
+  return cost.energy + Math.max(0, pips - player.bank);
+};
+
 export const canAfford = (player: PlayerState, cost: Cost): AffordResult => {
   const { energy } = settleCost(player, cost);
-  if (energy < 0) {
-    // Report the FULL generic requirement, since the bank shortfall is payable in energy.
-    const total = (cost.elements ?? []).reduce(
-      (s, req) => s + Math.max(0, req.amount - player.bank[req.type]),
-      cost.energy,
-    );
-    return { ok: false, reason: `Need ${total} energy, have ${player.energy}` };
-  }
+  if (energy < 0) return { ok: false, reason: `Need ${mannaNeeded(player, cost)} Manna, have ${player.energy}` };
   return { ok: true };
 };
 
@@ -60,45 +72,4 @@ export const canAfford = (player: PlayerState, cost: Cost): AffordResult => {
 export const payCost = (player: PlayerState, cost: Cost): PlayerState => {
   const { energy, bank } = settleCost(player, cost);
   return { ...player, energy, bank };
-};
-
-export interface BankResult {
-  bank: Record<Element, number>;
-  applied: Partial<Record<Element, number>>;
-}
-
-/**
- * Apply an end-of-turn banking choice, overflowing leftover energy into the chosen
- * elements. Each request is CLAMPED to what actually fits — per element it can't exceed the
- * player's cap (`elementCaps`), and the running total can't exceed leftover `energy` (nor
- * `PER_TURN_BANK_LIMIT` when set). Banking never fails: anything that doesn't fit is dropped
- * (the leftover energy would be lost at end of turn anyway).
- *
- * Clamping (rather than rejecting) matters because an over-cap request must not become a
- * turn-ending error: that leaves the turn un-ended and makes the AI driver re-loop forever.
- * (Producers used to bank into these elements during end-of-turn resolution, which runs
- * BEFORE banking, and were the original source of such overflows; they now add generic
- * energy instead. Any other end-of-turn `energy` effect with a fixed element still can.)
- */
-export const applyBanking = (
-  player: PlayerState,
-  choice: Partial<Record<Element, number>>,
-): BankResult => {
-  const applied: Partial<Record<Element, number>> = {};
-  const bank = { ...player.bank };
-  let budget = player.energy; // can't bank more than the energy left over this turn
-  if (RULES.PER_TURN_BANK_LIMIT !== null) budget = Math.min(budget, RULES.PER_TURN_BANK_LIMIT);
-  for (const el of ['fire', 'water', 'nature', 'earth'] as const) {
-    if (budget <= 0) break;
-    const want = choice[el] ?? 0;
-    if (want <= 0) continue; // zero / negative requests contribute nothing
-    const room = player.elementCaps[el] - bank[el];
-    const add = Math.min(want, room, budget);
-    if (add > 0) {
-      bank[el] += add;
-      applied[el] = add;
-      budget -= add;
-    }
-  }
-  return { bank, applied };
 };
