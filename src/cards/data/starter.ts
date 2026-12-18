@@ -581,9 +581,9 @@ export const deckAttrition = parseDeck({ name: 'Attrition', leaderId: 'eksana', 
 ] });
 
 export const deckSnowball = parseDeck({ name: 'Snowball', leaderId: 'noctua', cards: [
-  { cardId: 'mend', count: 2 }, { cardId: 'field-mouse', count: 3 }, { cardId: 'briar-colt', count: 3 }, { cardId: 'iron-seed', count: 2 }, { cardId: 'strangleroot', count: 2 }, { cardId: 'bloom-elk', count: 3 },
-  { cardId: 'war-beast', count: 2 }, { cardId: 'surge-sprite', count: 2 }, { cardId: 'goreivyne', count: 2 }, { cardId: 'mush-room', count: 2 }, { cardId: 'fertile-mound', count: 2 },
-  { cardId: 'chrysalis-grub', count: 2 }, { cardId: 'emerald-drake', count: 1 },
+  { cardId: 'mend', count: 2 }, { cardId: 'briar-colt', count: 3 }, { cardId: 'iron-seed', count: 2 }, { cardId: 'oak-sentry', count: 3 }, { cardId: 'bloom-elk', count: 3 },
+  { cardId: 'war-beast', count: 3 }, { cardId: 'surge-sprite', count: 2 }, { cardId: 'goreivyne', count: 2 }, { cardId: 'mush-room', count: 2 }, { cardId: 'fertile-mound', count: 2 },
+  { cardId: 'chrysalis-grub', count: 2 }, { cardId: 'emerald-drake', count: 2 },
   // REACH (2, replacing rally-banner and grove-elder — the deck's two weakest singletons at
   // 46% and 53% play). Snowball's engine needs units to survive to pay off, which is exactly
   // what dies to a stalled board with no way through. Chemister is cheap (1e) so it never

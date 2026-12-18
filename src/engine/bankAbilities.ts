@@ -88,7 +88,7 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
   spreadingCancer: {
     id: 'spreadingCancer',
     paysAll: true,
-    stored: { name: 'Spreading Cancer', text: 'At the start of your turn, the bank gains 1 for every 2 already stored. This bank pays full costs, not just pips.' },
+    stored: { name: 'Spreading Cancer', text: 'At the start of your turn, the bank gains 1 for every 2 already stored. This bank pays full costs, not just pips, and stores all leftover Manna (other banks store at most 2 a turn).' },
   },
   hydraFeeds: {
     id: 'hydraFeeds',
@@ -125,8 +125,8 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
     stored: { name: 'Gather', text: "Each time one of Noctua's units kills an enemy unit, store 1." },
     held: {
       name: "Artificer's Echo",
-      levels: [2],
-      text: "At 2: each time one of Noctua's units gains attack or health, it gains +1/+1 more (this extra doesn't trigger the Echo again).",
+      levels: [1],
+      text: "At 1 or more: each time one of Noctua's units gains attack or health, it gains +1/+1 more (this extra doesn't trigger the Echo again).",
     },
   },
   shellStep: {

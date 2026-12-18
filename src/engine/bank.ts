@@ -327,7 +327,8 @@ export const refreshBankAuras = (s: GameState): void => {
       for (const u of units) if (u.bankAura) setAura(u, {});
     }
     // Artificer's Echo is read by buffUnit through this flag.
-    const echo = pl.bankAbility === 'gather' && pl.bank >= 2;
+    // (Balance, Dec 19 meta: at 2, his pip cards kept dipping the bank below the level; 40%.)
+    const echo = pl.bankAbility === 'gather' && pl.bank >= 1;
     for (const u of units) {
       if (echo) u.bankEcho = true;
       else delete u.bankEcho;
@@ -360,7 +361,10 @@ export const bankEndOfTurn = (s: GameState, p: PlayerId, events: GameEvent[], re
     }
   }
   // Leftover Manna: at most BANK_LEFTOVER_MAX goes in; the rest, and whatever doesn't fit, is lost.
-  if (pl.energy > 0) storeBank(s, p, Math.min(pl.energy, BANK_LEFTOVER_MAX), events, registry);
+  // A bank that pays full costs (Corpselock's) takes all of it. (Balance, Dec 19 meta: with the
+  // 2 limit, Ramp won 40%.)
+  const leftoverMax = bankAbilityOf(pl)?.paysAll ? Infinity : BANK_LEFTOVER_MAX;
+  if (pl.energy > 0) storeBank(s, p, Math.min(pl.energy, leftoverMax), events, registry);
   pl.energy = 0;
 };
 

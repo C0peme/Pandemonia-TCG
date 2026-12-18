@@ -291,13 +291,13 @@ describe('Autopus: Techtacles', () => {
 });
 
 describe('Noctua: Gather and Artificer\'s Echo', () => {
-  it('at 2 or more banked, buffs on her units give +1 health more', () => {
+  it('at 1 or more banked, buffs on her units give +1 health more', () => {
     const s = seated('noctua');
     place(s, 0, 'ground1', unit({ owner: 0, attack: 1, hp: 2 }));
-    s.players[0].bank = 2;
+    s.players[0].bank = 1;
     refreshBankAuras(s);
     expect(s.players[0].lanes.ground1.front!.bankEcho).toBe(true);
-    s.players[0].bank = 1;
+    s.players[0].bank = 0;
     refreshBankAuras(s);
     expect(s.players[0].lanes.ground1.front!.bankEcho).toBeUndefined();
   });
