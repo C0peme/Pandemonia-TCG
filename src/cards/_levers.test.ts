@@ -42,7 +42,8 @@ describe.skipIf(!RUN)('lever study', () => {
   it('runs this shard', { timeout: 36_000_000 }, () => {
     const decks = starterDecks as Deck[];
     const units: { t: number; o: number; v: string }[] = [];
-    for (let t = 0; t < decks.length; t++) for (const v of VARIANTS) for (let o = 0; o < decks.length; o++) if (o !== t) units.push({ t, o, v });
+    const ONLY = process.env.LEVER_ONLY?.split(',');
+    for (let t = 0; t < decks.length; t++) if (!ONLY || ONLY.includes(decks[t]!.leaderId)) for (const v of VARIANTS) for (let o = 0; o < decks.length; o++) if (o !== t) units.push({ t, o, v });
     const SKIP = Number(process.env.LEVER_SKIP ?? 0), SUB = Number(process.env.LEVER_SUB ?? 0), SUBS = Number(process.env.LEVER_SUBS ?? 1);
     const mine = units.filter((_, i) => i % SHARDS === SHARD).slice(SKIP).filter((_, i) => i % SUBS === SUB);
     const tag = SUBS > 1 || SKIP > 0 ? `${SHARD}-s${SUB}` : `${SHARD}`;

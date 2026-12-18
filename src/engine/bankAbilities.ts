@@ -52,7 +52,7 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
   bankedHeat: {
     id: 'bankedHeat',
     stored: { name: 'Banked Heat', text: 'At the end of your turn, store 1 for each enemy unit with Burn or Poison.' },
-    burst: { name: 'Flame Seed', spend: 4, text: 'When full: spends 4. Burn 2 on every enemy unit.' },
+    burst: { name: 'Flame Seed', spend: 4, text: 'When full: spends 4. Burn 3 on every enemy unit.' },
   },
   adoration: {
     id: 'adoration',
@@ -60,12 +60,12 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
     burst: {
       name: 'Mask Flip',
       spend: 'all',
-      text: "When full: spends all 4. An enemy unit you choose falls Asleep and another is Frozen. These two don't store Manna.",
+      text: "When full: spends all 4. An enemy unit you choose falls Asleep. This Sleep doesn't store Manna.",
     },
   },
   perfectionist: {
     id: 'perfectionist',
-    burst: { name: 'Perfectionist', spend: 'all', text: 'When full: spends all 4. The next unit or Foundation Aleph plays has its stats doubled.' },
+    burst: { name: 'Perfectionist', spend: 'all', text: 'When full: spends all 3. The next unit or Foundation Aleph plays has its stats doubled.' },
   },
   watchfulEye: {
     id: 'watchfulEye',
@@ -82,7 +82,7 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
     burst: {
       name: 'Sleight of Hand',
       spend: 'all',
-      text: 'When full: spends all 6. The leader-unit (or that strongest unit) keeps its current stats for good and moves to another lane.',
+      text: 'When full: spends all 5. The leader-unit (or that strongest unit) keeps its current stats for good and moves to another lane.',
     },
   },
   spreadingCancer: {
@@ -95,8 +95,8 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
     stored: { name: 'The Hydra feeds', text: 'Every 3 Manna stored makes the opponent forget 1 card.' },
     burst: {
       name: 'Ritual Day',
-      spend: 4,
-      text: 'When full: spends 4. An enemy unit you choose goes back to their hand (Expel), where a full hand forgets it.',
+      spend: 'all',
+      text: 'When full: spends all 6. An enemy unit you choose goes back to their hand (Expel), where a full hand forgets it.',
     },
   },
   grindstone: {
@@ -112,12 +112,12 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
   techtacles: {
     id: 'techtacles',
     stored: { name: 'Spare Parts', text: "Each time one of Autopus's units dies, store 1." },
-    burst: { name: 'Techtacles', spend: 4, text: 'When full: spends 4. Summon two Techtacles.' },
+    burst: { name: 'Techtacles', spend: 'all', text: 'When full: spends all 6. Summon two Techtacles.' },
   },
   bounty: {
     id: 'bounty',
     stored: { name: 'Bounty', text: 'Store 1 each time Spike damages an enemy unit or a Poisoned enemy unit dies.' },
-    burst: { name: 'Exploit', spend: 4, text: 'When full: spends 4. Every enemy unit gets 1 less attack.' },
+    burst: { name: 'Exploit', spend: 4, text: 'When full: spends 4. Every enemy unit gets -1/-1.' },
   },
   gather: {
     id: 'gather',
@@ -125,14 +125,14 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
     stored: { name: 'Gather', text: "Each time one of Noctua's units kills an enemy unit, store 1." },
     held: {
       name: "Artificer's Echo",
-      levels: [3],
-      text: "At 3: each time one of Noctua's units gains attack or health, it gains 1 more health (this extra health doesn't trigger the Echo again).",
+      levels: [2],
+      text: "At 2: each time one of Noctua's units gains attack or health, it gains +1/+1 more (this extra doesn't trigger the Echo again).",
     },
   },
   shellStep: {
     id: 'shellStep',
-    stored: { name: 'Shell Step', text: 'For every 3 stored, move an enemy unit you choose to another lane, at most once a turn.' },
-    burst: { name: 'Every Engraving', spend: 'all', text: 'When full: spends all 4. Deal 3 damage to each enemy unit in a lane you choose.' },
+    stored: { name: 'Shell Step', text: 'For every 6 stored, move an enemy unit you choose to another lane (not Water), at most once a turn.' },
+    burst: { name: 'Every Engraving', spend: 'all', text: 'When full: spends all 6. Deal 2 damage to each enemy unit in a lane you choose.' },
   },
   /** Copper Mech, Adventure's house leader. */
   copperHoard: {

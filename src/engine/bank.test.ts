@@ -39,8 +39,8 @@ describe('the bank', () => {
   it("every leader's capacity matches the Dec 17 table", () => {
     const caps = Object.fromEntries([...reg.leaders.values()].map((l) => [l.id, l.bank.capacity]));
     expect(caps).toEqual({
-      kedou: 5, cleath: 6, orsyric: 3, aleph: 4, phantom: 4, screyera: 5, ringleader: 6,
-      corpselock: 8, johnpork: 5, autopus: 6, eksana: 6, noctua: 6, naife: 4,
+      kedou: 4, cleath: 6, orsyric: 3, aleph: 3, phantom: 4, screyera: 5, ringleader: 5,
+      corpselock: 8, johnpork: 6, autopus: 6, eksana: 6, noctua: 6, naife: 6,
     });
   });
 
@@ -77,14 +77,14 @@ describe('Kedou: Banked Heat and Flame Seed', () => {
 
   it('when full, spends 4 and burns every enemy unit', () => {
     const s = seated('kedou');
-    s.players[0].bank = 4;
+    s.players[0].bank = 3;
     s.players[0].energy = 1;
     place(s, 1, 'ground1', unit({ owner: 1, hp: 5 }));
     place(s, 1, 'ground2', unit({ owner: 1, hp: 5 }));
     const { state, events } = act(s, { type: 'endTurn' });
     expect(events.some((e) => e.t === 'bankBurst' && e.name === 'Flame Seed')).toBe(true);
-    expect(state.players[0].bank).toBe(1);
-    for (const u of allUnits(state, 1)) expect(u!.status.burn ?? 0).toBe(2);
+    expect(state.players[0].bank).toBe(0);
+    for (const u of allUnits(state, 1)) expect(u!.status.burn ?? 0).toBe(3);
   });
 });
 
@@ -291,37 +291,40 @@ describe('Autopus: Techtacles', () => {
 });
 
 describe('Noctua: Gather and Artificer\'s Echo', () => {
-  it('at 3 or more banked, buffs on her units give +1 health more', () => {
+  it('at 2 or more banked, buffs on her units give +1 health more', () => {
     const s = seated('noctua');
     place(s, 0, 'ground1', unit({ owner: 0, attack: 1, hp: 2 }));
-    s.players[0].bank = 3;
+    s.players[0].bank = 2;
     refreshBankAuras(s);
     expect(s.players[0].lanes.ground1.front!.bankEcho).toBe(true);
-    s.players[0].bank = 2;
+    s.players[0].bank = 1;
     refreshBankAuras(s);
     expect(s.players[0].lanes.ground1.front!.bankEcho).toBeUndefined();
   });
 });
 
 describe('Naife: Shell Step and Every Engraving', () => {
-  it('every 3 stored asks to move an enemy unit, once a turn; when full, deals 3 to a chosen enemy lane', () => {
+  it('every 6 stored asks to move an enemy unit, once a turn; when full, deals 2 to a chosen enemy lane', () => {
     const s = seated('naife');
-    s.players[0].bank = 2;
-    s.players[0].bankTally = 1;
+    s.players[0].bank = 4;
+    s.players[0].bankTally = 4;
     s.players[0].energy = 2;
     place(s, 1, 'ground1', unit({ owner: 1, attack: 0, hp: 5 }));
     s.round = 1; // no combat, so the end of turn is just the store
     const { state } = act(s, { type: 'endTurn' });
-    // Storing 2 filled the bank and made 3 counted: one Shell Step and the Every Engraving burst wait.
+    // Storing 2 filled the bank and made 6 counted: one Shell Step and the Every Engraving burst wait.
     expect(state.active).toBe(0);
     expect(state.endingTurn).toBe(true);
     const kinds = state.pending!.map((p) => p.kind);
     expect(kinds).toEqual(['move', 'laneDamage']);
     let cur = state;
     const foe = cur.players[1].lanes.ground1.front!.iid;
+    // Shell Step can't push a unit into Water, and no legal action offers it.
+    expect(applyAction(reg, cur, { type: 'resolvePending', targetIid: foe, toLane: 'water' }).events.some((e) => e.t === 'error')).toBe(true);
+    expect(legalActions(reg, cur).some((x) => x.type === 'resolvePending' && x.toLane === 'water')).toBe(false);
     cur = act(cur, { type: 'resolvePending', targetIid: foe, toLane: 'ground2' }).state;
     cur = act(cur, { type: 'resolvePending', toLane: 'ground2' }).state;
-    expect(cur.players[1].lanes.ground2.front?.hp).toBe(2);
+    expect(cur.players[1].lanes.ground2.front?.hp).toBe(3);
     expect(cur.active).toBe(1); // the end of the turn finished once the choices were made
     expect(cur.endingTurn).toBeFalsy();
   });
@@ -354,7 +357,7 @@ describe('Cleath: Grindstone and Repair and Sharpen', () => {
 });
 
 describe('Eksana: Bounty and Exploit', () => {
-  it('stores 1 when Spike lands, and when full gives every enemy unit -1 attack', () => {
+  it('stores 1 when Spike lands, and when full gives every enemy unit -1/-1', () => {
     const s = seated('eksana');
     s.players[0].bank = 5;
     s.players[0].energy = 1;
@@ -363,6 +366,7 @@ describe('Eksana: Bounty and Exploit', () => {
     const { state, events } = act(s, { type: 'endTurn' });
     expect(events.some((e) => e.t === 'bankBurst' && e.name === 'Exploit')).toBe(true);
     expect(state.players[1].lanes.ground1.front!.attack).toBe(2);
+    expect(state.players[1].lanes.ground1.front!.hp).toBe(2);
   });
 });
 

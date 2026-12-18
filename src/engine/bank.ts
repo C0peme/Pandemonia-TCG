@@ -91,15 +91,17 @@ export const storeBank = (
     pl.bankTally -= forget * 3;
     if (forget > 0) millCards(s, opponentOf(p), forget, events);
   } else if (pl.bankAbility === 'shellStep') {
-    // Shell Step: every 3 stored moves an enemy unit of Naife's choosing to another lane,
-    // at most once a turn (balance, Dec 17 meta: every 2, uncapped, Lane Control won 92 to 97%).
+    // Shell Step: every 6 stored moves an enemy unit of Naife's choosing to another lane,
+    // at most once a turn. Balance, Dec 17-18 metas: Lane Control won 92 to 97% at every 2 and
+    // 85 to 96% at every 3 or 4. The lever study showed the moves, not Every Engraving's
+    // damage, carry the deck (a 1-damage Engraving still won 88%).
     pl.bankTally = (pl.bankTally ?? 0) + add;
-    while (pl.bankTally >= 3) {
-      pl.bankTally -= 3;
+    while (pl.bankTally >= 6) {
+      pl.bankTally -= 6;
       if (pl.bankStepTurn === s.turn) continue;
       if (unitsOf(s, opponentOf(p)).length === 0) continue;
       pl.bankStepTurn = s.turn;
-      queueChoice(s, { player: p, sourceIid: `bank:${p}`, kind: 'move', scope: 'enemy', label: 'Shell Step' });
+      queueChoice(s, { player: p, sourceIid: `bank:${p}`, kind: 'move', scope: 'enemy', noWater: true, label: 'Shell Step' });
     }
   }
   checkBurst(s, p, events, registry);
@@ -162,7 +164,7 @@ export const checkBurst = (s: GameState, p: PlayerId, events: GameEvent[], regis
     case 'bankedHeat': {
       if (!enemies.length) return false;
       spend(s, p, cost, events, burst.name);
-      applyEffects(s, p, [{ kind: 'applyStatus', status: 'burn', amount: 2, target: 'all-enemy' }], [], undefined, events, registry);
+      applyEffects(s, p, [{ kind: 'applyStatus', status: 'burn', amount: 3, target: 'all-enemy' }], [], undefined, events, registry);
       return true;
     }
     case 'adoration': {
@@ -170,7 +172,7 @@ export const checkBurst = (s: GameState, p: PlayerId, events: GameEvent[], regis
       spend(s, p, cost, events, burst.name);
       const src = `bank:${p}`;
       queueChoice(s, { player: p, sourceIid: src, kind: 'status', status: 'sleep', scope: 'enemy', noBankStore: true, label: 'Mask Flip: Sleep' });
-      queueChoice(s, { player: p, sourceIid: src, kind: 'status', status: 'freeze', scope: 'enemy', noBankStore: true, label: 'Mask Flip: Freeze' });
+      // (Balance, Dec 18 meta: Sleep plus a Freeze on another unit won 76% at bank 4.)
       return true;
     }
     case 'perfectionist': {
@@ -213,13 +215,13 @@ export const checkBurst = (s: GameState, p: PlayerId, events: GameEvent[], regis
     case 'bounty': {
       if (!enemies.length) return false;
       spend(s, p, cost, events, burst.name);
-      applyEffects(s, p, [{ kind: 'debuff', stat: { attack: 1 }, target: 'all-enemy' }], [], undefined, events, registry);
+      applyEffects(s, p, [{ kind: 'debuff', stat: { attack: 1, hp: 1 }, target: 'all-enemy' }], [], undefined, events, registry);
       return true;
     }
     case 'shellStep': {
       if (!enemies.length) return false;
       spend(s, p, cost, events, burst.name);
-      queueChoice(s, { player: p, sourceIid: `bank:${p}`, kind: 'laneDamage', amount: 3, scope: 'enemy', label: 'Every Engraving' });
+      queueChoice(s, { player: p, sourceIid: `bank:${p}`, kind: 'laneDamage', amount: 2, scope: 'enemy', label: 'Every Engraving' });
       return true;
     }
     default:
@@ -324,7 +326,7 @@ export const refreshBankAuras = (s: GameState): void => {
       for (const u of units) if (u.bankAura) setAura(u, {});
     }
     // Artificer's Echo is read by buffUnit through this flag.
-    const echo = pl.bankAbility === 'gather' && pl.bank >= 3;
+    const echo = pl.bankAbility === 'gather' && pl.bank >= 2;
     for (const u of units) {
       if (echo) u.bankEcho = true;
       else delete u.bankEcho;

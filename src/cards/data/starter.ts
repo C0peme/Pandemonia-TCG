@@ -304,7 +304,7 @@ const rawCards = [
   { id: 'sig-oblivion', name: 'Happy Hour', element: 'water', text: 'Signature: expel every enemy unit to the opponent\'s hand (overflowing it).', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'expel', target: 'all-enemy' }] },
   { id: 'sig-swarm-call', name: '8Bits', element: 'nature', text: 'Signature: summon a Techtacle (Lethal, True Shield, Airborne) in every lane.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'summon', cardId: 'critter-elite', lane: 'heights' }, { kind: 'summon', cardId: 'critter-elite', lane: 'ground1' }, { kind: 'summon', cardId: 'critter-elite', lane: 'ground2' }, { kind: 'summon', cardId: 'critter-elite', lane: 'water' }] },
   { id: 'sig-thornburst', name: 'Swift Kill', element: 'earth', text: 'Signature: deal 5 to an enemy; on a kill, chain 4, 3, 2… to the next-weakest enemy.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'damage', amount: 5, target: 'enemy', chainDiminish: true }] },
-  { id: 'sig-equalize', name: 'Reflections of Omniscience', element: 'nature', text: 'Signature: reduce every enemy unit by -2/-2.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'debuff', target: 'all-enemy', stat: { attack: 2, hp: 2 } }] },
+  { id: 'sig-equalize', name: 'Reflections of Omniscience', element: 'nature', text: 'Signature: reduce every enemy unit by -3/-3.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'debuff', target: 'all-enemy', stat: { attack: 3, hp: 3 } }] },
   { id: 'sig-keystone', name: 'Fortune Foretold', element: 'earth', text: 'Signature Foundation: grants +1/+2, Taunt, Tough 1 and Spike 2 to the unit above it.', tags: ['signature'], wip: false, type: 'foundation', cost: { energy: 0 }, attack: 3, hp: 5, keywords: {}, grants: { keywords: { taunt: true, spike: 2, tough: 1 } } }, // Text corrected +1/+3 -> +1/+2 (Copers 2026-09-19): registry.ts derives the stat grant as floor(attack/2)/floor(hp/2) for every foundation, so this 3/5 body always granted +1/+2 — the text was wrong by 1 HP, not the numbers. Copers chose to fix the text rather than buff the number, since Combo is already the field's strongest deck.
   { id: 'sig-ascension', name: 'Death Goddess\' Will', element: 'nature', text: 'Signature Foundation: grants Immunity, Zombified and Growth +2/+2 to the unit above it.', tags: ['signature'], wip: false, type: 'foundation', cost: { energy: 0 }, attack: 3, hp: 4, keywords: {}, grants: { keywords: { immunity: true, zombified: true, growth: { attack: 2, hp: 2 } } } },
   { id: 'sig-pathmaker', name: 'Guardian of Ruins', element: 'water', text: 'Signature: give an ally Immunity and Pierce. All environments cost 0 energy this turn. Conjure a Tundra.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'buff', target: 'ally', keywords: { immunity: true, pierce: true } }, { kind: 'costMod', amount: -99, cardType: 'environment' }, { kind: 'conjure', target: 'self', cardId: 'tundra' }] },
@@ -322,19 +322,19 @@ const rawLeaders = [
   // its rules (when stored / held level / when full), hand-coded in engine/bank.ts with their
   // text in engine/bankAbilities.ts. Capacities are the Dec 17 balance numbers.
   // `element` is kept as a tint and for Adventure's store pricing; it has no rules meaning.
-  { id: 'kedou', name: 'Kedou', element: 'fire', bank: { capacity: 5, ability: 'bankedHeat' }, signatureCardId: 'sig-pyre-bloom' }, // DoT
+  { id: 'kedou', name: 'Kedou', element: 'fire', bank: { capacity: 4, ability: 'bankedHeat' }, signatureCardId: 'sig-pyre-bloom' }, // DoT
   { id: 'cleath', name: 'Cleath', element: 'earth', bank: { capacity: 6, ability: 'grindstone' }, signatureCardId: 'sig-living-mountain' }, // Stall
   { id: 'orsyric', name: 'Orsyric', element: 'fire', bank: { capacity: 3, ability: 'psychicWhip' }, signatureCardId: 'sig-final-charge' }, // Aggro
-  { id: 'aleph', name: 'Aleph', element: 'nature', bank: { capacity: 4, ability: 'perfectionist' }, signatureCardId: 'sig-equalize' }, // Midrange
+  { id: 'aleph', name: 'Aleph', element: 'nature', bank: { capacity: 3, ability: 'perfectionist' }, signatureCardId: 'sig-equalize' }, // Midrange
   { id: 'phantom', name: 'Phantom', element: 'water', bank: { capacity: 4, ability: 'adoration' }, signatureCardId: 'sig-deep-freeze' }, // Control
   { id: 'screyera', name: 'Screyera', element: 'earth', bank: { capacity: 5, ability: 'watchfulEye' }, signatureCardId: 'sig-keystone' }, // Combo
-  { id: 'ringleader', name: 'Ring Leader', element: 'nature', bank: { capacity: 6, ability: 'houseEdge' }, signatureCardId: 'sig-incarnate', leaderUnitCardId: 'ringleader-avatar' }, // Guardian — the leader-unit is an optional deck card
+  { id: 'ringleader', name: 'Ring Leader', element: 'nature', bank: { capacity: 5, ability: 'houseEdge' }, signatureCardId: 'sig-incarnate', leaderUnitCardId: 'ringleader-avatar' }, // Guardian — the leader-unit is an optional deck card
   { id: 'corpselock', name: 'Corpselock', element: 'nature', bank: { capacity: 8, ability: 'spreadingCancer' }, signatureCardId: 'sig-overflow' }, // Ramp — his bank pays full costs
-  { id: 'johnpork', name: 'John Pork', element: 'water', bank: { capacity: 5, ability: 'hydraFeeds' }, signatureCardId: 'sig-oblivion' }, // Deck Out
+  { id: 'johnpork', name: 'John Pork', element: 'water', bank: { capacity: 6, ability: 'hydraFeeds' }, signatureCardId: 'sig-oblivion' }, // Deck Out
   { id: 'autopus', name: 'Autopus', element: 'nature', bank: { capacity: 6, ability: 'techtacles' }, signatureCardId: 'sig-swarm-call' }, // Swarm
   { id: 'eksana', name: 'Eksana', element: 'earth', bank: { capacity: 6, ability: 'bounty' }, signatureCardId: 'sig-thornburst' }, // Attrition
   { id: 'noctua', name: 'Noctua', element: 'nature', bank: { capacity: 6, ability: 'gather' }, signatureCardId: 'sig-ascension' }, // Snowball
-  { id: 'naife', name: 'Naife', element: 'water', bank: { capacity: 4, ability: 'shellStep' }, signatureCardId: 'sig-pathmaker' }, // Lane Control
+  { id: 'naife', name: 'Naife', element: 'water', bank: { capacity: 6, ability: 'shellStep' }, signatureCardId: 'sig-pathmaker' }, // Lane Control
 ];
 
 export const starterCards: Card[] = rawCards.map(parseCard);
