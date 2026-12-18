@@ -391,8 +391,11 @@ export const deckAggro = parseDeck({ name: 'Aggro', leaderId: 'orsyric', cards: 
 // should exploit it. War Beast (the snowball engine) is gone (now nature-pip-locked out of
 // Aleph's 2/2/2/2 caps), and the universal glue (Mend/Wind Redirect/Wilt) is trimmed to one
 // flex slot, so Midrange can no longer answer everything.
+// (Balance, Dec 18 meta: the old list won 29%. Its pip cards drained the bank Perfectionist
+// needs, and it had nothing worth doubling. Now: no pip costs, more 3-4 drops, and two
+// 5-drops as doubling targets. With three 5-drops it won 60%, with none 39%, with two 50%.)
 export const deckMidrange = parseDeck({ name: 'Midrange', leaderId: 'aleph', cards: [
-  { cardId: 'field-mouse', count: 3 }, { cardId: 'frost-imp', count: 2 }, { cardId: 'ember-pup', count: 3 }, { cardId: 'mercenary', count: 2 }, { cardId: 'briar-colt', count: 3 }, { cardId: 'gravel-hound', count: 3 }, { cardId: 'reef-darter', count: 3 }, { cardId: 'spore-bat', count: 2 }, { cardId: 'current-rider', count: 2 }, { cardId: 'mud-crab', count: 1 }, { cardId: 'sharpened-stake', count: 2 }, { cardId: 'wandering-scholar', count: 2 }, { cardId: 'granite-ox', count: 2 },
+  { cardId: 'field-mouse', count: 3 }, { cardId: 'ember-pup', count: 2 }, { cardId: 'coal-runner', count: 2 }, { cardId: 'briar-colt', count: 2 }, { cardId: 'gravel-hound', count: 3 }, { cardId: 'reef-darter', count: 2 }, { cardId: 'oak-sentry', count: 2 }, { cardId: 'current-rider', count: 2 }, { cardId: 'mercenary', count: 2 }, { cardId: 'wandering-scholar', count: 2 }, { cardId: 'granite-ox', count: 3 }, { cardId: 'salt-golem', count: 1 }, { cardId: 'mountain-bull', count: 1 }, { cardId: 'abyss-warden', count: 1 }, { cardId: 'sharpened-stake', count: 2 },
 ] });
 
 // Control plan: wall behind Frost Wall + River Turtle (Double Team), stall with Cold Spell /
