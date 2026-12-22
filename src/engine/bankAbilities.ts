@@ -134,6 +134,26 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
     stored: { name: 'Shell Step', text: 'For every 6 stored, move an enemy unit you choose to another lane, Water included, at most once a turn.' },
     burst: { name: 'Every Engraving', spend: 'all', text: 'When full: spends all 5. Every drowning enemy unit takes 2 damage.' },
   },
+  faithful: {
+    id: 'faithful',
+    stored: {
+      name: 'The faithful gather',
+      text: 'At the start of her turn, store 1 for every 2 of her units in play. A Foundation standing alone counts.',
+    },
+    burst: {
+      name: 'Judgement of Salt',
+      spend: 'all',
+      text: 'When full: spends all 6. Every enemy unit takes 1 damage for every 2 of her units in play.',
+    },
+  },
+  stress: {
+    id: 'stress',
+    stored: {
+      name: 'Stress',
+      text: 'Each time one of their units with Brittle or Kamikaze dies, or one of their units is Sacrificed, store 1.',
+    },
+    burst: { name: 'Desperate Melody', spend: 4, text: 'When full: spends 4. Each of their units gets +1/+1.' },
+  },
   /** Copper Mech, Adventure's house leader. */
   copperHoard: {
     id: 'copperHoard',

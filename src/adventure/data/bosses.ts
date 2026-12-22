@@ -107,6 +107,16 @@ export const BOSSES: Boss[] = [
     gimmick: 'Every unit is Zombified. She wields power over unlife, not death.',
     leaderId: 'noctua', twistId: 'boss-death-artificer', bonusHp: 6,
   },
+  {
+    id: 'saltmother-pillar', name: 'The Pillar of Salt', icon: '🧂',
+    gimmick: 'Every unit has Tough 1. Her faithful hold the line, and each pair of them makes her Judgement hit harder.',
+    leaderId: 'saltmother', twistId: 'hardened', bonusHp: 6,
+  },
+  {
+    id: 'cardenas-heirs', name: 'The Grandstrider Heirs', icon: '⛏',
+    gimmick: 'Every unit has +2 attack. The mine works everyone to breaking, and every miner spent fills their Stress.',
+    leaderId: 'clefiuscardenas', twistId: 'stampede', bonusHp: 4,
+  },
 ];
 
 const byId = new Map(BOSSES.map((b) => [b.id, b]));

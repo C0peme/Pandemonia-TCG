@@ -95,6 +95,8 @@ export interface UnitInstance {
    *  processDeaths (e.g. via Polish reacting to Kamikaze damage) can't re-fire it. The unit is
    *  removed from the board immediately after, so this never persists into stored state. */
   dying?: boolean;
+  /** Destroyed as a Sacrifice payment (Clefius and Cardenas's Stress reads it). */
+  sacrificed?: boolean;
   /**
    * Stats this unit currently gets from its leader's HELD bank level (Ring Leader's House
    * Edge attack, Cleath's Grindstone health). Recomputed by `refreshBankAuras` (bank.ts)

@@ -17,7 +17,7 @@ describe('boss table', () => {
   it('has unique ids, valid archetypes, and valid twists (where present)', () => {
     const ids = BOSSES.map((b) => b.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(BOSSES.length).toBe(13); // one per leader
+    expect(BOSSES.length).toBe(15); // one per leader
     for (const b of BOSSES) {
       expect(bossById(b.id)).toBe(b);
       expect(starterDecks.some((d) => d.leaderId === b.leaderId), `${b.id} leader`).toBe(true);

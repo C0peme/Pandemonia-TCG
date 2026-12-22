@@ -310,6 +310,15 @@ const rawCards = [
   { id: 'sig-pathmaker', name: 'Guardian of Ruins', element: 'water', text: 'Signature: give an ally Immunity and Pierce. All environments cost 0 energy this turn. Conjure a Tundra.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'buff', target: 'ally', keywords: { immunity: true, pierce: true } }, { kind: 'costMod', amount: -99, cardType: 'environment' }, { kind: 'conjure', target: 'self', cardId: 'tundra' }] },
   { id: 'ringleader-avatar', name: 'Ring Leader, Incarnate', element: 'nature', text: "Leader-unit. Only Ring Leader can put it in a deck (1 copy). It starts on the board, its health is Ring Leader's, and if it dies, you lose. Airborne, Taunt, Immunity.", tags: ['leader-unit'], wip: false, type: 'unit', cost: { energy: 0 }, attack: 0, hp: 30, keywords: { airborne: true, taunt: true, immunity: true } },
   { id: 'sig-incarnate', name: 'Core Component', element: 'nature', text: 'Signature: your leader-unit (or, with none, your strongest unit) gains Shield 1, Bloodlust +0/+1 and Pierce.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'applyStatus', amount: 1, target: 'leaderUnit', status: 'shield' }, { kind: 'buff', target: 'leaderUnit', keywords: { pierce: true, bloodlust: { buff: { attack: 0, hp: 1 } } } }] },
+  // --- The Salt Mother (Swarm) and Clefius and Cardenas (Overwork), Dec 22 -----------------
+  { id: 'salt-soldier', name: 'Salt Soldier', element: 'earth', text: "One of the Salt Mother's faithful.", tags: ['token'], wip: false, type: 'unit', cost: { energy: 2 }, attack: 2, hp: 2, keywords: {} },
+  { id: 'salt-priestess', name: 'Salt Priestess', element: 'earth', text: "A priestess of the Salt Mother's church. Taunt.", tags: ['token'], wip: false, type: 'unit', cost: { energy: 2 }, attack: 0, hp: 3, keywords: { taunt: true } },
+  { id: 'sig-muster', name: 'Muster', element: 'earth', text: 'Signature: summon two Salt Soldiers (2/2) and a Salt Priestess (0/3, Taunt).', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'summon', cardId: 'salt-soldier', lane: 'ground1' }, { kind: 'summon', cardId: 'salt-soldier', lane: 'ground2' }, { kind: 'summon', cardId: 'salt-priestess', lane: 'heights' }] },
+  { id: 'sig-last-shift', name: 'Last Shift', element: 'earth', text: 'Signature: their units get +2 attack, Brittle, Strike Through and Pierce.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'buff', target: 'all-ally', stat: { attack: 2 }, keywords: { brittle: true, strikeThrough: true, pierce: true } }] },
+  { id: 'salt-pillar', name: 'Salt Pillar', element: 'earth', text: 'Foundation. Grants Tough 1 to the unit on top.', tags: [], wip: false, type: 'foundation', cost: { energy: 2, pips: 1 }, attack: 1, hp: 3, keywords: {}, grants: { keywords: { tough: 1 } } },
+  { id: 'call-the-faithful', name: 'Call the Faithful', element: 'earth', text: 'Summon two Salt Soldiers (2/2).', tags: [], wip: false, type: 'spell', cost: { energy: 4, pips: 1 }, effects: [{ kind: 'summon', cardId: 'salt-soldier' }, { kind: 'summon', cardId: 'salt-soldier' }] },
+  { id: 'hard-worker', name: 'Hard Worker', element: 'earth', text: 'Brittle: attacks once then destroys itself.', tags: [], wip: false, type: 'unit', cost: { energy: 2, pips: 1 }, attack: 4, hp: 3, keywords: { brittle: true } },
+  { id: 'overtime', name: 'Overtime', element: 'earth', text: 'An ally unit gets +2 attack and Brittle.', tags: [], wip: false, type: 'spell', cost: { energy: 1 }, effects: [{ kind: 'buff', target: 'ally', stat: { attack: 2 }, keywords: { brittle: true } }] },
   { id: 'iron-ward', name: 'Iron Ward', element: 'water', text: 'Give an ally unit Shield 1.', tags: [], wip: false, type: 'spell', cost: { energy: 2, pips: 1 }, effects: [{ kind: 'applyStatus', amount: 1, target: 'ally', status: 'shield' }] },
   { id: 'purify', name: 'Purify', element: 'water', text: 'Remove all status effects from an allied unit.', tags: [], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'cleanse', target: 'ally' }] },
 ];
@@ -335,6 +344,8 @@ const rawLeaders = [
   { id: 'eksana', name: 'Eksana', element: 'earth', bank: { capacity: 6, ability: 'bounty' }, signatureCardId: 'sig-thornburst' }, // Attrition
   { id: 'noctua', name: 'Noctua', element: 'nature', bank: { capacity: 6, ability: 'gather' }, signatureCardId: 'sig-ascension' }, // Snowball
   { id: 'naife', name: 'Naife', element: 'water', bank: { capacity: 5, ability: 'shellStep' }, signatureCardId: 'sig-pathmaker' }, // Lane Control
+  { id: 'saltmother', name: 'Salt Mother', element: 'earth', bank: { capacity: 6, ability: 'faithful' }, signatureCardId: 'sig-muster' }, // Swarm — her bank counts the bodies that stand around her
+  { id: 'clefiuscardenas', name: 'Clefius and Cardenas', element: 'earth', bank: { capacity: 5, ability: 'stress' }, signatureCardId: 'sig-last-shift' }, // Overwork — units that spend themselves fill the bank
 ];
 
 export const starterCards: Card[] = rawCards.map(parseCard);
@@ -609,7 +620,29 @@ export const deckLaneControl = parseDeck({ name: 'Lane Control', leaderId: 'naif
   { cardId: 'wind-redirect', count: 3 }, { cardId: 'fearie', count: 1 }, { cardId: 'tidal-wave', count: 2 }, { cardId: 'displacement-wave', count: 2 }, { cardId: 'frostbite-harpoon', count: 2 }, { cardId: 'tundra', count: 2 }, { cardId: 'tremor', count: 2 }, { cardId: 'tidecaller-adept', count: 2 }, { cardId: 'seaweed-octopus', count: 1 }, { cardId: 'sleep-walker', count: 2 }, { cardId: 'frost-imp', count: 2 }, { cardId: 'coral-spear', count: 2 }, { cardId: 'reef-raptor', count: 3 }, { cardId: 'tide-stalker', count: 2 }, { cardId: 'crag-hawk', count: 2 },
 ] });
 
+// Faithful plan (Salt Mother, Swarm): put cheap bodies and lone Salt Pillars down in every
+// lane, because the faithful who stand around her fill her bank at the start of her turn, and
+// Judgement of Salt hits every enemy unit for 1 per 2 of them. Call the Faithful and Hivemind
+// Surge widen and pump the board; the Clintonia walls keep it standing.
+export const deckFaithful = parseDeck({ name: 'Faithful', leaderId: 'saltmother', cards: [
+  { cardId: 'quarry-hand', count: 3 }, { cardId: 'pebble-pup', count: 3 }, { cardId: 'mud-crab', count: 2 }, { cardId: 'gravel-hound', count: 2 },
+  { cardId: 'salt-pillar', count: 3 }, { cardId: 'call-the-faithful', count: 3 }, { cardId: 'barbed-sentinel', count: 2 }, { cardId: 'galatian-spirit', count: 2 },
+  { cardId: 'runestone-keeper', count: 2 }, { cardId: 'salt-golem', count: 2 }, { cardId: 'granite-ox', count: 2 }, { cardId: 'spiked-base', count: 2 },
+  { cardId: 'hivemind-surge', count: 2 },
+] });
+
+// Overwork plan (Clefius and Cardenas): miners who spend themselves (Brittle, Kamikaze,
+// Sacrifice) hit hard once and fill the Stress bank as they go; Desperate Melody then gives
+// every unit +1/+1. Overtime turns any body into one more Brittle swing.
+export const deckOverwork = parseDeck({ name: 'Overwork', leaderId: 'clefiuscardenas', cards: [
+  { cardId: 'magma-brute', count: 3 }, { cardId: 'ashen-bomber', count: 3 }, { cardId: 'powder-monkey', count: 3 }, { cardId: 'pumpkindle', count: 2 },
+  { cardId: 'swift-falcon', count: 2 }, { cardId: 'pyre-fiend', count: 2 }, { cardId: 'hard-worker', count: 3 }, { cardId: 'overtime', count: 2 },
+  { cardId: 'quarry-hand', count: 2 }, { cardId: 'coal-runner', count: 2 }, { cardId: 'gravel-hound', count: 2 }, { cardId: 'tremor', count: 2 },
+  { cardId: 'granite-ox', count: 2 },
+] });
+
 export const starterDecks = [
   deckDoT, deckAggro, deckMidrange, deckControl, deckCombo, deckTempo, deckRamp,
   deckDeckOut, deckStall, deckSwarm, deckAttrition, deckSnowball, deckLaneControl,
+  deckFaithful, deckOverwork,
 ];

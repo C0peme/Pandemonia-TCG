@@ -174,6 +174,7 @@ const playUnit = (
       const loc = locateUnit(draft, sIid);
       if (loc) {
         loc.unit.hp = 0;
+        loc.unit.sacrificed = true;
         events.push({ t: 'sacrifice', iid: sIid, forIid: unit.iid });
       }
     }

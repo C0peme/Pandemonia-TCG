@@ -462,7 +462,9 @@ export const processDeaths = (s: GameState, events: GameEvent[], killerIid?: str
           }
           u.dying = true; // guard against nested re-entry while the death trigger resolves
           if (u.keywords.kamikaze) runKamikaze(s, u, lane, events, killerIid, registry);
-          events.push({ t: 'unitDestroyed', iid: u.iid, cardId: u.cardId, owner: u.owner, ...(u.status.poisoned ? { poisoned: true } : {}) });
+          // `spent`: a unit that spent itself (Brittle, Kamikaze or a Sacrifice), for Stress.
+          const spent = Boolean(u.keywords.brittle || u.keywords.kamikaze || u.sacrificed);
+          events.push({ t: 'unitDestroyed', iid: u.iid, cardId: u.cardId, owner: u.owner, ...(u.status.poisoned ? { poisoned: true } : {}), ...(spent ? { spent: true } : {}) });
           laneObj[slot] = undefined;
           changed = true;
         }

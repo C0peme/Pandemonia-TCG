@@ -394,6 +394,29 @@ export const SIGNATURE_UPGRADES: Record<string, SignatureUpgrade> = {
       }),
     ),
   },
+  // The faithful arrive in force: a second priestess, and the whole muster stands firmer.
+  saltmother: {
+    name: 'The Whole Congregation',
+    icon: '🧂',
+    desc: 'Muster also calls a second Salt Priestess, and every ally gains +0/+2.',
+    card: spellSig(
+      'Signature: summon two Salt Soldiers and two Salt Priestesses; all allies gain +0/+2.',
+      (fx) => [
+        ...fx,
+        { kind: 'summon', cardId: 'salt-priestess' },
+        { kind: 'buff', target: 'all-ally', stat: { hp: 2 } },
+      ],
+    ),
+  },
+  // Overtime pay: the last shift hits harder and refills the Stress for one more song.
+  clefiuscardenas: {
+    name: 'Double Shift',
+    icon: '⛏',
+    desc: 'Last Shift gives +3 attack instead of +2, and every ally also gains Battle Ready.',
+    card: spellSig('Signature: their units get +3 attack, Brittle, Strike Through, Pierce and Battle Ready.', (fx) =>
+      fx.map((e) => (e.kind === 'buff' ? { ...e, stat: { attack: 3 }, keywords: { ...e.keywords, battleReady: true } } : e)),
+    ),
+  },
   // The ruins answer to him now: the whole line is warded, and there is a second field to
   // lay down for free while the discount lasts.
   naife: {

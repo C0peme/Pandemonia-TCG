@@ -217,6 +217,24 @@ export const checkBurst = (s: GameState, p: PlayerId, events: GameEvent[], regis
       applyEffects(s, p, [{ kind: 'debuff', stat: { attack: 1, hp: 1 }, target: 'all-enemy' }], [], undefined, events, registry);
       return true;
     }
+    case 'faithful': {
+      // Judgement of Salt: 1 damage to every enemy body for every 2 of her bodies. With
+      // fewer than 2 it would deal nothing, so it waits, full, for the faithful to gather.
+      const amount = Math.floor(bodiesOf(s, p).length / 2);
+      if (amount <= 0 || !enemies.length) return false;
+      spend(s, p, cost, events, burst.name);
+      const fx: Effect[] = [{ kind: 'damage', amount, target: 'enemy' }];
+      for (const u of enemies) applyEffects(s, p, fx, [{ kind: 'unit', iid: u.iid }], undefined, events, registry);
+      processDeaths(s, events, undefined, registry);
+      return true;
+    }
+    case 'stress': {
+      // Desperate Melody: every one of their units works harder, for good.
+      if (!unitsOf(s, p).length) return false;
+      spend(s, p, cost, events, burst.name);
+      applyEffects(s, p, [{ kind: 'buff', stat: { attack: 1, hp: 1 }, target: 'all-ally' }], [], undefined, events, registry);
+      return true;
+    }
     case 'shellStep': {
       // Every Engraving: the drowning enemies take 2. (Balance, Dec 18: 2 to any lane of his
       // choosing, on top of Shell Step's pushes, won 82 to 95%.)
@@ -264,6 +282,7 @@ export const runBankTriggers = (s: GameState, events: GameEvent[], registry?: Re
       case 'unitDestroyed': {
         if (e.owner === undefined) break;
         if (hasAbility(s, e.owner, 'techtacles')) storeBank(s, e.owner, 1, events, registry);
+        if (e.spent && hasAbility(s, e.owner, 'stress')) storeBank(s, e.owner, 1, events, registry);
         const other = opponentOf(e.owner);
         if (e.poisoned && hasAbility(s, other, 'bounty')) storeBank(s, other, 1, events, registry);
         for (const p of PLAYERS) if (hasAbility(s, p, 'copperHoard')) storeBank(s, p, 1, events, registry);
@@ -378,6 +397,10 @@ export const bankStartOfTurn = (s: GameState, p: PlayerId, events: GameEvent[], 
       if (lane.standaloneFoundation) n++;
       for (const u of laneUnits(lane)) if (u.foundation) n++;
     }
+    if (n > 0) storeBank(s, p, n, events, registry);
+  } else if (pl.bankAbility === 'faithful') {
+    // The faithful gather: 1 for every 2 bodies standing around her.
+    const n = Math.floor(bodiesOf(s, p).length / 2);
     if (n > 0) storeBank(s, p, n, events, registry);
   } else if (pl.bankAbility === 'spreadingCancer') {
     const n = Math.floor(pl.bank / 2);
