@@ -65,8 +65,8 @@ export const FOREST_COPIES: ForestCopy[] = [
   {
     id: 'copied-wolves', name: 'Copied Wolves', act: 1, homeSet: 'The Wandering Forest',
     blurb: 'Fast and fragile, and they never wait.',
-    ruleText: 'Its units have Battle Ready.',
-    rule: { kind: 'keywords', keywords: { battleReady: true } },
+    ruleText: 'Its units have Battle Ready and Brittle: each strikes at once, then is spent.',
+    rule: { kind: 'keywords', keywords: { battleReady: true, brittle: true } },
     cards: ['blaze-hound', 'coal-runner', 'reef-raptor', 'stray-cur', 'swift-falcon', 'mercenary', 'briar-colt', 'gravel-hound', 'flicker-moth', 'current-rider'],
     signatureCardId: 'sig-final-charge',
   },
@@ -97,8 +97,8 @@ export const FOREST_COPIES: ForestCopy[] = [
   {
     id: 'cold-steam-works', name: 'A cold steam works', act: 2, homeSet: 'Ruinearia',
     blurb: "A plume of cold steam, and a furnace that still burns.",
-    ruleText: 'Each unit it plays burns all your units for 1.',
-    rule: { kind: 'onPlay', effect: { kind: 'applyStatus', status: 'burn', amount: 1, target: 'all-enemy' } },
+    ruleText: 'Each unit it plays burns your units in its lane for 1.',
+    rule: { kind: 'onPlay', effect: { kind: 'applyStatus', status: 'burn', amount: 1, target: 'lane-enemy' } },
     cards: ['ash-cloud', 'ember-tick', 'cinder-witch', 'pumpkindle', 'firebolt', 'ember-pup', 'blaze-hound', 'coal-runner', 'pyroclasm', 'inferno-ox'],
     signatureCardId: 'sig-pyre-bloom',
   },
@@ -122,8 +122,8 @@ export const FOREST_COPIES: ForestCopy[] = [
   {
     id: 'copied-grove', name: 'The Copied Grove', act: 3, homeSet: 'Heartrot',
     blurb: 'A whole clearing, copied and walking.',
-    ruleText: 'Its units have Growth +1/+1.',
-    rule: { kind: 'keywords', keywords: { growth: { attack: 1, hp: 1 } } },
+    ruleText: 'Its units have Growth +1/+0.',
+    rule: { kind: 'keywords', keywords: { growth: { attack: 1, hp: 0 } } },
     cards: ['bloom-elk', 'chrysalis-grub', 'briar-colt', 'oak-sentry', 'surge-sprite', 'strangleroot', 'war-beast', 'emerald-drake', 'mush-room', 'field-mouse'],
     signatureCardId: 'sig-overflow',
   },
