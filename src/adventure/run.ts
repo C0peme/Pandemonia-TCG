@@ -16,20 +16,29 @@ import { rollEnhanceOffer, rollEnhanceOffers, canApply, applyEnhance, type Enhan
 import { aggregateMods, rollRelicChoices } from '@adventure/relics';
 import { MAX_POWERS, rollPowers } from '@adventure/data/powers';
 import { copyForNode } from '@adventure/data/copies';
+import { MAX_MIST_LEVEL, mist, mistRules, type MistRuleId } from '@adventure/data/mist';
 import { LEADER_UPGRADES, MAX_DEEPEN, SIGNATURE_UPGRADES, hasUnique, uniqueOffered } from '@adventure/hero';
 import { relicById } from '@adventure/data/relics';
 import { eventById, eventForNode, eventStep, type EventChoice, type EventEffect } from '@adventure/data/events';
 import { COPPER_MECH_HP } from '@adventure/data/copperMech';
 import { makeRoller, subSeed } from '@adventure/seed';
 
-export const startRun = (leaderId: string, seed: number, registry?: Registry): RunState => {
+export interface StartOpts {
+  /** Deep Mist level (difficulty), 0 to MAX_MIST_LEVEL. */
+  mistLevel?: number;
+  /** Event and copy ids kept out of this run's pool (the profile's locked content). */
+  locked?: string[];
+}
+
+export const startRun = (leaderId: string, seed: number, registry?: Registry, opts: StartOpts = {}): RunState => {
   const starter = ADVENTURE_STARTERS[leaderId];
   if (!starter) throw new Error(`No adventure starter deck for leader: ${leaderId}`);
   const deck: OwnedCard[] = starter.map((cardId, i) => ({ uid: `u${i}`, cardId, enhancements: [] }));
   // Run HP starts at the leader's own max. Registry is optional so existing callers
   // (and tests) that don't have one still get the standard baseline.
   const maxHp = registry?.leaders.get(leaderId)?.hp ?? RULES.LEADER_HP;
-  return {
+  const mistLevel = Math.max(0, Math.min(MAX_MIST_LEVEL, opts.mistLevel ?? 0));
+  const run: RunState = {
     version: 1,
     seed: seed >>> 0,
     act: 1,
@@ -49,12 +58,58 @@ export const startRun = (leaderId: string, seed: number, registry?: Registry): R
     eventsSeen: [],
     flags: [],
     headEaten: 0,
+    mistLevel,
+    bossesBeaten: 0,
+    infectedWins: 0,
+    locked: [...(opts.locked ?? [])],
     nextUid: deck.length,
     map: generateMap(seed >>> 0, 1),
     currentNodeId: null,
     phase: { t: 'map' },
   };
+  return { ...run, map: mistMap(run) };
 };
+
+export { mist };
+
+/** The run's locked ids of one kind (`event:` or `copy:`), without the prefix. */
+export const lockedOf = (run: Pick<RunState, 'locked'>, kind: 'event' | 'copy'): string[] =>
+  run.locked.filter((id) => id.startsWith(`${kind}:`)).map((id) => id.slice(kind.length + 1));
+
+/** The Deep Mist rules in force this act, in the order they arrived. */
+export const activeMist = (run: Pick<RunState, 'seed' | 'act' | 'mistLevel'>): MistRuleId[] =>
+  mistRules(run.seed, run.act, run.mistLevel);
+
+/**
+ * The Deep Mist's changes to a fresh act map: Wolves' hour turns plain fights into
+ * elites, Thick fog infects more fights, and Black tide adds a power to every infected
+ * enemy. All rolled from the act's own seed, so the same seed builds the same map.
+ */
+const mistMap = (run: RunState): RunState['map'] => {
+  const map = structuredClone(run.map);
+  const roll = makeRoller(subSeed(run.seed, run.act, 'mistmap'));
+  const plain = (minLayer: number) =>
+    roll.shuffle(Object.values(map.nodes).filter((n) => n.kind === 'combat' && n.layer >= minLayer && n.layer < map.layers.length - 2));
+  for (const n of plain(2).slice(0, mist(run, 'wolvesHour'))) {
+    n.kind = 'elite';
+    n.infection = rollPowers(subSeed(run.seed, run.act, 'wolfpower', n.id), 2, n.infection ?? []);
+  }
+  for (const n of plain(1).filter((x) => !x.infection?.length).slice(0, mist(run, 'thickFog'))) {
+    n.infection = rollPowers(subSeed(run.seed, run.act, 'fogpower', n.id), 1);
+  }
+  const tide = mist(run, 'blackTide');
+  if (tide) {
+    for (const n of Object.values(map.nodes)) {
+      if (!n.infection?.length) continue;
+      n.infection = [...n.infection, ...rollPowers(subSeed(run.seed, run.act, 'tidepower', n.id), tide, n.infection)];
+    }
+  }
+  return map;
+};
+
+/** A rest's heal after Hungry roots: a tenth less for each stack. */
+const mistHeal = (run: RunState, amount: number): number =>
+  Math.max(1, Math.round(amount * Math.max(0, 1 - 0.1 * mist(run, 'hungryRoots'))));
 
 const node = (run: RunState, id: string): MapNode | undefined => run.map.nodes[id];
 
@@ -121,7 +176,7 @@ export const pickNode = (run: RunState, id: string, pay?: 'hp' | 'coins'): RunSt
       break;
     case 'event': {
       // Draw the event now, from those not yet met this run, and keep it on the node.
-      const ev = eventForNode(target.seed, run.eventsSeen);
+      const ev = eventForNode(target.seed, [...run.eventsSeen, ...lockedOf(run, 'event')]);
       next.map.nodes[id]!.eventId = ev.id;
       next.eventsSeen.push(ev.id);
       next.phase = { t: 'event', nodeId: id };
@@ -177,7 +232,7 @@ export const resolveCombat = (run: RunState, registry: Registry, won: boolean, p
   if (playerHp !== undefined && Number.isFinite(playerHp)) {
     next.hp = Math.max(1, Math.min(next.maxHp, Math.floor(playerHp)));
   }
-  let coins = combatReward(rewardKind(at.kind, at.eventFight), at.layer, run.act) * (copyForNode(at, run.act)?.coinMultiplier ?? 1);
+  let coins = combatReward(rewardKind(at.kind, at.eventFight), at.layer, run.act) * (copyForNode(at, run.act, lockedOf(run, 'copy'))?.coinMultiplier ?? 1);
   // Noctua's raven was chased off: the next elite pays 30 more.
   if (at.kind === 'elite' && next.flags.includes('raven-chased')) {
     coins += RAVEN_BONUS;
@@ -185,6 +240,9 @@ export const resolveCombat = (run: RunState, registry: Registry, won: boolean, p
   }
   // The steam works' warmth lasts one fight.
   next.flags = next.flags.filter((f) => f !== 'steam-warmed');
+  // Counts for the run history and the pool's milestones.
+  if (at.kind === 'boss') next.bossesBeaten += 1;
+  if (at.infection?.length) next.infectedWins += 1;
   // Card pick: Elites offer a wider 5-card choice; Trials offer NONE (their reward is
   // the 2x coins + a relic); everything else the usual 3.
   const cardCount = at.kind === 'elite' ? ELITE_CARD_CHOICES : DEFAULT_CARD_CHOICES;
@@ -304,8 +362,10 @@ const nextAct = (run: RunState): RunState => {
   const next = structuredClone(run);
   next.act += 1;
   // Copper Mech grows each act: he gains one power from the shop's list.
-  next.copperPowers.push(...rollPowers(subSeed(run.seed, 'copperact', next.act), 1, next.copperPowers));
+  // Copper Mech's reach (Deep Mist): he gains one more power for each stack.
+  next.copperPowers.push(...rollPowers(subSeed(run.seed, 'copperact', next.act), 1 + mist(next, 'copperReach'), next.copperPowers));
   next.map = generateMap(next.seed, next.act);
+  next.map = mistMap(next);
   next.currentNodeId = null;
   next.phase = { t: 'map' };
   return next;
@@ -346,7 +406,9 @@ export const storeStock = (run: RunState, registry: Registry, nodeId: string): S
   if (!at || !leader) return [];
   const mods = econMods(run);
   const seed = at.rerolls ? subSeed(at.seed, 'reroll', at.rerolls) : at.seed;
-  const ids = rollStoreOffer(registry, seed, leader.element, mods.extraStoreSlots);
+  // Lean stores (Deep Mist): one slot fewer for each stack, never fewer than three.
+  const lean = Math.min(mist(run, 'leanStores'), ECON.STORE_SLOTS + mods.extraStoreSlots - 3);
+  const ids = rollStoreOffer(registry, seed, leader.element, mods.extraStoreSlots - lean);
   const roll = makeRoller(subSeed(seed, 'deals'));
   const saleIdx = ids.length ? roll.int(ids.length) : -1;
   const slots: StoreSlot[] = ids.map((cardId, i) => {
@@ -537,7 +599,7 @@ export const restHeal = (run: RunState): RunState => {
   const next = structuredClone(run);
   // The lantern-bearer you helped lights this rest: it heals you fully, once.
   const full = next.flags.includes('lantern-bearer');
-  next.hp = full ? next.maxHp : Math.min(next.maxHp, next.hp + restHealAmount(next.maxHp));
+  next.hp = full ? next.maxHp : Math.min(next.maxHp, next.hp + mistHeal(next, restHealAmount(next.maxHp)));
   if (full) next.flags = next.flags.filter((f) => f !== 'lantern-bearer');
   next.map.nodes[at.id]!.restUsed = true;
   return next;
@@ -578,7 +640,7 @@ export const restKindle = (run: RunState, uid1: string, uid2: string): RunState 
   if (!run.deck.some((c) => c.uid === uid1) || !run.deck.some((c) => c.uid === uid2)) return run;
   const next = structuredClone(run);
   next.deck = next.deck.filter((c) => c.uid !== uid1 && c.uid !== uid2);
-  next.hp = Math.min(next.maxHp, next.hp + kindleHealAmount(next.maxHp));
+  next.hp = Math.min(next.maxHp, next.hp + mistHeal(next, kindleHealAmount(next.maxHp)));
   next.map.nodes[at.id]!.restUsed = true;
   return next;
 };
@@ -633,7 +695,7 @@ export const leaveCopperMech = (run: RunState): RunState => {
 export const eventAt = (run: RunState, nodeId: string) => {
   const at = node(run, nodeId);
   if (!at) return undefined;
-  return (at.eventId ? eventById(at.eventId) : undefined) ?? eventForNode(at.seed, run.eventsSeen);
+  return (at.eventId ? eventById(at.eventId) : undefined) ?? eventForNode(at.seed, [...run.eventsSeen, ...lockedOf(run, 'event')]);
 };
 
 /** Is this choice open right now (coins, deck size, an enhanced card)? */

@@ -16,6 +16,7 @@ import { leaderUpgrade, signatureUpgrade } from '@adventure/hero';
 import { COPPER_MECH_HP, COPPER_MECH_ICON, COPPER_MECH_NAME } from '@adventure/data/copperMech';
 import * as adv from '@adventure/store';
 import { skipCoins } from '@adventure/economy';
+import { mistRuleById, nextMistRule } from '@adventure/data/mist';
 import { powerById } from '@adventure/data/powers';
 
 /** The ✦ Adventure tab — routes on the run phase. */
@@ -50,6 +51,13 @@ export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
         <div className="advpanel advpanel--center">
           <h2>{bossReward ? '♛ Boss defeated!' : '♛ Victory!'}</h2>
           <p className="advreward">+ ⊙ {phase.coins}</p>
+          {bossReward && (() => {
+            const coming = nextMistRule(run.seed, run.act, run.mistLevel);
+            const rule = coming ? mistRuleById(coming) : undefined;
+            return rule ? (
+              <p className="advmist__next">🌫 The Deep Mist rises. In act {run.act + 1}: <strong>{rule.name}</strong>. {rule.text}</p>
+            ) : null;
+          })()}
           {phase.ichorChoices ? (
             <div className="advrelicpick">
               <p className="muted">The elite's Ichor pools at your feet. Drink it to keep one of its powers, bound to Copper Mech like any deal.</p>
@@ -183,7 +191,11 @@ export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
             {leader ? `${ELEMENT_SYMBOL[leader.element]} ${leader.name}` : run.leaderId} fell in Act {phase.act} with{' '}
             {run.deck.length} cards and ⊙ {run.coins}.
           </p>
-          <button className="btn-end" onClick={() => adv.clearRun()}>Start a new run</button>
+          <p className="muted">Forest # {run.seed}{run.mistLevel ? `, Deep Mist level ${run.mistLevel}` : ''}.</p>
+          <div className="advpanel__actions">
+            <button onClick={() => adv.runAgain(registry)}>↻ Run this forest again</button>
+            <button className="btn-end" onClick={() => adv.clearRun()}>Start a new run</button>
+          </div>
         </div>
       )}
     </div>

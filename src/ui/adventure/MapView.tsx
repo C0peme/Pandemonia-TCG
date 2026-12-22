@@ -1,5 +1,5 @@
 import type { NodeKind, RunState } from '@adventure/schema';
-import { reachableNodeIds } from '@adventure/run';
+import { lockedOf, reachableNodeIds } from '@adventure/run';
 import { trialById } from '@adventure/trials';
 import { powerById } from '@adventure/data/powers';
 import { copyForNode } from '@adventure/data/copies';
@@ -71,7 +71,7 @@ export function MapView({ run }: { run: RunState }) {
           const boss = n.kind === 'boss' ? bossForAct(n.seed, run.act) : undefined;
           const tip = boss
             ? `${boss.name} — ${boss.gimmick}`
-            : `${copyForNode(n, run.act)?.name ?? KIND_LABEL[n.kind]}${twist ? ` — ${twist.name}: ${twist.blurb}` : ''}${copyForNode(n, run.act) ? ` — ${copyForNode(n, run.act)!.ruleText}` : ''}`;
+            : `${copyForNode(n, run.act, lockedOf(run, 'copy'))?.name ?? KIND_LABEL[n.kind]}${twist ? ` — ${twist.name}: ${twist.blurb}` : ''}${copyForNode(n, run.act, lockedOf(run, 'copy')) ? ` — ${copyForNode(n, run.act, lockedOf(run, 'copy'))!.ruleText}` : ''}`;
           const ichor = n.infection?.map((id) => powerById(id)?.name ?? id) ?? [];
           const fullTip = ichor.length ? `${tip} — infected with Black Ichor: ${ichor.join(', ')}` : tip;
           const cls = [
@@ -102,7 +102,7 @@ export function MapView({ run }: { run: RunState }) {
         const n = run.map.nodes[id]!;
         return (
           <div key={id} className="advmap__overgrown">
-            <span>🌿 An overgrown path cuts across to {copyForNode(n, run.act)?.name ?? KIND_LABEL[n.kind]}.</span>
+            <span>🌿 An overgrown path cuts across to {copyForNode(n, run.act, lockedOf(run, 'copy'))?.name ?? KIND_LABEL[n.kind]}.</span>
             <button disabled={run.hp <= ECON.OVERGROWN_HP} onClick={() => adv.pickNode(id, 'hp')}>Cut through · {ECON.OVERGROWN_HP} health</button>
             <button disabled={run.coins < ECON.OVERGROWN_COINS} onClick={() => adv.pickNode(id, 'coins')}>Cut through · ⊙ {ECON.OVERGROWN_COINS}</button>
           </div>

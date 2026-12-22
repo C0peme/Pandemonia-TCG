@@ -222,6 +222,13 @@ export const runStateSchema = z
     flags: z.array(z.string()).default([]),
     /** Cards the Dragon Head has eaten this run (sets Feed the Head's price). */
     headEaten: z.number().int().min(0).default(0),
+    /** Deep Mist level the run started at (difficulty): that many rules are on from act 1. */
+    mistLevel: z.number().int().min(0).max(10).default(0),
+    /** Counts the run keeps for its history and the pool's milestones. */
+    bossesBeaten: z.number().int().min(0).default(0),
+    infectedWins: z.number().int().min(0).default(0),
+    /** Events and forest copies not yet in this run's pool (set at the start from the profile). */
+    locked: z.array(z.string()).default([]),
     /** Monotonic counter for OwnedCard uids. */
     nextUid: z.number().int().min(0),
     map: runMapSchema,

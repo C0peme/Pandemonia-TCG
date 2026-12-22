@@ -180,6 +180,41 @@ export const copyLeader = (copy: ForestCopy): Leader => ({
   signatureCardId: copy.signatureCardId,
 });
 
+/** +n/+n on a unit. */
+const bump = (card: Card, n: number): Card => (card.type === 'unit' ? { ...card, attack: card.attack + n, hp: card.hp + n } : card);
+
+/**
+ * The rule as it fires `times` times (Copied twice, from the Deep Mist). Numbers multiply:
+ * Spike 2, Tough 2, Growth +2/+2, cost 2 less, a Kamikaze or on-play effect twice. A rule
+ * with no number to double, such as Sniper, gives the copy's units +1/+1 for each extra time.
+ */
+const repeatRule = (card: Card, rule: CopyRule, times: number): Card => {
+  if (times <= 1 || card.type !== 'unit') return applyRule(card, rule);
+  const extra = times - 1;
+  switch (rule.kind) {
+    case 'keywords': {
+      let doubled = false;
+      const kw: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(rule.keywords)) {
+        if (typeof v === 'number') { kw[k] = v * times; doubled = true; }
+        else if (v && typeof v === 'object' && 'attack' in v) { const g = v as { attack: number; hp: number }; kw[k] = { attack: g.attack * times, hp: g.hp * times }; doubled = true; }
+        else kw[k] = v;
+      }
+      const out = applyRule(card, { kind: 'keywords', keywords: kw as typeof rule.keywords });
+      return doubled ? out : bump(out, extra);
+    }
+    case 'cheaper':
+      return applyRule(card, { kind: 'cheaper', energy: rule.energy * times });
+    case 'onPlay':
+      return { ...card, onPlay: [...(card.onPlay ?? []), ...Array.from({ length: times }, () => rule.effect)] };
+    case 'kamikaze': {
+      const e = rule.effect as { amount?: number };
+      if (typeof e.amount === 'number') return applyRule(card, { kind: 'kamikaze', effect: { ...rule.effect, amount: e.amount * times } as typeof rule.effect });
+      return bump(applyRule(card, rule), extra);
+    }
+  }
+};
+
 /** Apply the copy's rule to one card (units only; spells keep their own text). */
 const applyRule = (card: Card, rule: CopyRule): Card => {
   if (card.type !== 'unit') return card;
@@ -199,18 +234,24 @@ const applyRule = (card: Card, rule: CopyRule): Card => {
 };
 
 /** The copy's derived card defs, one per base card in its list. */
-export const copyCards = (base: Registry, copy: ForestCopy): Card[] =>
+export const copyCards = (base: Registry, copy: ForestCopy, times = 1): Card[] =>
   copy.cards
     .map((cardId) => base.cards.get(cardId))
     .filter((c): c is Card => c !== undefined)
-    .map((c) => ({ ...applyRule(structuredClone(c), copy.rule), id: copyCardId(copy, c.id) }));
+    .map((c) => ({ ...repeatRule(structuredClone(c), copy.rule, times), id: copyCardId(copy, c.id) }));
 
 /** The copy a normal fight at `node` faces (plain combat nodes only), fixed by its seed. */
-export const copyForNode = (node: Pick<MapNode, 'kind' | 'seed' | 'copyId'>, act: number): ForestCopy | undefined => {
+export const copyForNode = (
+  node: Pick<MapNode, 'kind' | 'seed' | 'copyId'>,
+  act: number,
+  locked: readonly string[] = [],
+): ForestCopy | undefined => {
   // An event can name the copy it sends you to fight (the big top's Mimic, the factory).
   if (node.copyId) return copyById(node.copyId);
   if (node.kind !== 'combat') return undefined;
-  const pool = copiesForAct(act);
+  // Copies not yet in the pool stay out, unless that would leave none.
+  const open = copiesForAct(act).filter((c) => !locked.includes(c.id));
+  const pool = open.length ? open : copiesForAct(act);
   return pool[makeRoller(subSeed(node.seed, 'copy')).int(pool.length)];
 };
 

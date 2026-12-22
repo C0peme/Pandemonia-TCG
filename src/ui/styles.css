@@ -2222,3 +2222,14 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .bankmeter__save { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text); cursor: pointer; }
 .card__pip--generic { font-size: 14px; color: #b48cff; }
 .advmap__overgrown { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+
+/* Deep Mist, seeds and run history */
+.advhud__stat--mist { color: #b9c3d6; }
+.advhud__stat--seed { opacity: 0.6; font-size: 0.85em; }
+.advmist__next { background: #22262f; border: 1px solid #4a5263; border-radius: 10px; padding: 8px 12px; margin: 8px auto; max-width: 520px; }
+.advpicker__options { display: flex; gap: 16px; flex-wrap: wrap; margin: 10px 0; }
+.advpicker__options select, .advpicker__options input { background: #262935; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+.advpicker__history { margin-top: 18px; }
+.advpicker__history ul { list-style: none; padding: 0; margin: 6px 0; }
+.advpicker__history li { padding: 3px 0; }
+.advpicker__again { margin-left: 6px; font-size: 0.85em; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line); background: #262935; color: var(--text); cursor: pointer; }

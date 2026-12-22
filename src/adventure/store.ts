@@ -8,8 +8,27 @@
 import type { Registry } from '@cards/registry';
 import { parseRun, type RunState } from '@adventure/schema';
 import * as reducer from '@adventure/run';
+import { emptyProfile, lockedContent, parseProfile, recordRun, type Milestone, type Profile } from '@adventure/profile';
 
 const LS_KEY = 'pandemonia.adventure.v1';
+const PROFILE_KEY = 'pandemonia.adventure.profile.v1';
+
+const loadProfile = (): Profile => {
+  try {
+    const raw = localStorage.getItem(PROFILE_KEY);
+    return raw ? parseProfile(JSON.parse(raw)) : emptyProfile();
+  } catch {
+    return emptyProfile();
+  }
+};
+
+const saveProfile = (p: Profile): void => {
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+  } catch {
+    /* storage full / unavailable — keep working in-memory */
+  }
+};
 
 const loadRun = (): RunState | null => {
   try {
@@ -31,6 +50,9 @@ const saveRun = (run: RunState | null): void => {
 };
 
 let run: RunState | null = loadRun();
+let profile: Profile = loadProfile();
+/** Milestones the last recorded run met, for the end-of-run screen. */
+let lastMilestones: Milestone[] = [];
 const listeners = new Set<() => void>();
 
 const commit = (next: RunState | null): void => {
@@ -46,11 +68,36 @@ export const subscribe = (listener: () => void): (() => void) => {
 };
 
 export const getRun = (): RunState | null => run;
+export const getProfile = (): Profile => profile;
+export const getLastMilestones = (): Milestone[] => lastMilestones;
+
+/** Put the current run in the history (once), then drop it. */
+const recordAndClear = (): void => {
+  if (run) {
+    const end = run.adventureWon ? 'won' : run.phase.t === 'dead' ? 'fell' : 'abandoned';
+    const out = recordRun(profile, run, end, new Date().toISOString());
+    profile = out.profile;
+    lastMilestones = out.newMilestones;
+    saveProfile(profile);
+  }
+  commit(null);
+};
 
 // --- Actions (thin wrappers over the pure reducer) ------------------------------
 
-export const startRun = (leaderId: string, seed: number, registry?: Registry): void => commit(reducer.startRun(leaderId, seed, registry));
-export const clearRun = (): void => commit(null);
+export const startRun = (leaderId: string, seed: number, registry?: Registry, mistLevel = 0): void => {
+  lastMilestones = [];
+  commit(reducer.startRun(leaderId, seed, registry, { mistLevel, locked: lockedContent(profile) }));
+};
+/** End the run (it goes into the history) and return to the leader picker. */
+export const clearRun = (): void => recordAndClear();
+/** End the run and start the same forest again: same leader, seed and Deep Mist level. */
+export const runAgain = (registry?: Registry): void => {
+  if (!run) return;
+  const { leaderId, seed, mistLevel } = run;
+  recordAndClear();
+  startRun(leaderId, seed, registry, mistLevel);
+};
 export const pickNode = (id: string, pay?: 'hp' | 'coins'): void => { if (run) commit(reducer.pickNode(run, id, pay)); };
 export const resolveCombat = (registry: Registry, won: boolean, playerHp?: number): void => { if (run) commit(reducer.resolveCombat(run, registry, won, playerHp)); };
 export const pickRelic = (relicId: string): void => { if (run) commit(reducer.pickRelic(run, relicId)); };

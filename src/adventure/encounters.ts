@@ -22,6 +22,7 @@ import { combatReward } from '@adventure/economy';
 import { advCardId, ENEMY_LEADER_ID } from '@adventure/runRegistry';
 import { applyTrialToState, trialById, TRIAL_TWISTS, type TrialTwist } from '@adventure/trials';
 import { bossForAct, type Boss } from '@adventure/data/bosses';
+import { mist } from '@adventure/data/mist';
 import { copyDeck, copyDeckIds, copyForNode, type ForestCopy } from '@adventure/data/copies';
 import { copperMechDeck, copperMechRaidPools, COPPER_MECH_RAID_COUNT } from '@adventure/data/copperMech';
 
@@ -96,7 +97,7 @@ const rewardKind = (kind: MapNode['kind']): 'combat' | 'trial' | 'elite' | 'boss
  * a minimal safety floor. Trials always fight under a battle twist; Elites are beefier
  * (more HP + deck) but carry no twist.
  */
-export const rollEncounter = (base: Registry, node: MapNode, act: number, enemyHpDelta = 0): Encounter => {
+export const rollEncounter = (base: Registry, node: MapNode, act: number, enemyHpDelta = 0, locked: readonly string[] = []): Encounter => {
   const roll = makeRoller(node.seed);
   // A boss plays its named, curated archetype under a fixed gimmick; everything else
   // rolls a random archetype from the node seed.
@@ -114,7 +115,7 @@ export const rollEncounter = (base: Registry, node: MapNode, act: number, enemyH
     archetype = roll.pick(starterDecks);
   }
   // A plain fight faces a forest copy instead of a trimmed leader deck.
-  const copy = boss ? undefined : copyForNode(node, act);
+  const copy = boss ? undefined : copyForNode(node, act, locked);
   if (copy) archetype = copyDeck(copy);
   const size = node.kind === 'boss' ? RULES.DECK_SIZE : encounterDeckSize(node.kind, node.layer, act);
 
@@ -253,7 +254,8 @@ export const buildFight = (base: Registry, run: RunState, nodeId: string, fightS
   const node = run.map.nodes[nodeId];
   if (!node) throw new Error(`buildFight: no node ${nodeId}`);
   const mods = aggregateMods(run.relics);
-  const rolled = rollEncounter(base, node, run.act, mods.enemyHpDelta);
+  // Heavy air (Deep Mist): enemy leaders start with 4 more health for each stack.
+  const rolled = rollEncounter(base, node, run.act, mods.enemyHpDelta + 4 * mist(run, 'heavyAir'), run.locked.filter((id) => id.startsWith('copy:')).map((id) => id.slice(5)));
   // Marks events left: the King's Executioner remembers losing at cups, The All-Seeing
   // remembers a blackmail, and the steam works' warmth means a fight under Scorched Ground.
   const bossHpDelta =
@@ -276,6 +278,7 @@ export const buildFight = (base: Registry, run: RunState, nodeId: string, fightS
     playerLeaderId: run.leaderId,
     heroUpgrades: run.heroUpgrades,
     signatureBuff: run.signatureBuff,
+    copyTimes: 1 + mist(run, 'copiedTwice'),
     ...(enc.twist ? { twist: enc.twist } : {}),
     ...(enc.boss?.heroPowerOverride ? { enemyHeroPowerOverride: enc.boss.heroPowerOverride } : {}),
   });

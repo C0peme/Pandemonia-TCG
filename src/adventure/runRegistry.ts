@@ -77,6 +77,8 @@ export interface RunRegistryOpts {
   extraLeaders?: Leader[];
   /** Extra card defs for this fight only (a forest copy's own versions of its cards). */
   extraCards?: Card[];
+  /** How many times a forest copy's rule fires (Copied twice, from the Deep Mist). */
+  copyTimes?: number;
 }
 
 export const buildRunRegistry = (base: Registry, opts: RunRegistryOpts): Registry => {
@@ -130,7 +132,7 @@ export const buildRunRegistry = (base: Registry, opts: RunRegistryOpts): Registr
     const copy = copyForLeaderId(opts.enemyLeaderId);
     if (copy && !leaders.has(opts.enemyLeaderId)) {
       leaders.set(opts.enemyLeaderId, copyLeader(copy));
-      for (const card of copyCards(base, copy)) cards.set(card.id, card);
+      for (const card of copyCards(base, copy, opts.copyTimes ?? 1)) cards.set(card.id, card);
     }
     const enemy = leaders.get(opts.enemyLeaderId);
     if (!enemy) throw new Error(`Unknown enemy leader: ${opts.enemyLeaderId}`);
