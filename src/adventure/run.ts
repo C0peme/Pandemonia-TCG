@@ -10,10 +10,11 @@ import type { MapNode, OwnedCard, RunState } from '@adventure/schema';
 import type { Element } from '@cards/schema';
 import { generateMap } from '@adventure/mapgen';
 import { ADVENTURE_STARTERS } from '@adventure/data/starters';
-import { buyPrice, sellPrice, rollStoreOffer, rollRewardCard, rollRewardChoices, combatReward, attuneCost, restHealAmount, kindleHealAmount, ECON } from '@adventure/economy';
+import { powerPrice, buyPrice, sellPrice, rollStoreOffer, rollRewardCard, rollRewardChoices, combatReward, attuneCost, restHealAmount, kindleHealAmount, ECON } from '@adventure/economy';
 import { RULES } from '@engine/constants';
 import { rollEnhanceOffer, canApply, applyEnhance } from '@adventure/enhance';
 import { aggregateMods, rollRelicChoices } from '@adventure/relics';
+import { MAX_POWERS, rollPowers } from '@adventure/data/powers';
 import { LEADER_UPGRADES, MAX_DEEPEN, SIGNATURE_UPGRADES, hasUnique, uniqueOffered } from '@adventure/hero';
 import { relicById } from '@adventure/data/relics';
 import { eventForNode } from '@adventure/data/events';
@@ -42,6 +43,8 @@ export const startRun = (leaderId: string, seed: number, registry?: Registry): R
     copperBest: 0,
     copperAttempts: 0,
     adventureWon: false,
+    powers: [],
+    copperPowers: [],
     nextUid: deck.length,
     map: generateMap(seed >>> 0, 1),
     currentNodeId: null,
@@ -120,7 +123,21 @@ export const resolveCombat = (run: RunState, registry: Registry, won: boolean, p
   const at = node(run, nodeId);
   const leader = registry.leaders.get(run.leaderId);
   if (!at || !leader) return run;
-  if (!won) return { ...structuredClone(run), phase: { t: 'dead', act: run.act, nodeId } };
+  if (!won) {
+    // Bound in death: holding a power, the loss costs the newest power instead of the run.
+    // Copper Mech takes it as his own, and the run goes on from the map at the health it
+    // had going in. With no power, the run ends as before.
+    if (run.powers.length > 0) {
+      const next = structuredClone(run);
+      const powerId = next.powers.pop()!;
+      if (!next.copperPowers.includes(powerId)) next.copperPowers.push(powerId);
+      // A boss still stands, so it is not passed: leaving the bound screen fights it again.
+      if (at.kind !== 'boss') next.map.nodes[nodeId]!.visited = true;
+      next.phase = { t: 'bound', nodeId, powerId };
+      return next;
+    }
+    return { ...structuredClone(run), phase: { t: 'dead', act: run.act, nodeId } };
+  }
   const next = structuredClone(run);
   // A win means the leader survived, so clamp to at least 1 — a 0-HP "win" would
   // otherwise strand the run in an unwinnable state on the very next fight.
@@ -153,6 +170,11 @@ export const resolveCombat = (run: RunState, registry: Registry, won: boolean, p
   // act whose unlock has no authored content for this leader, so a boss is never
   // reduced to just coins.
   const bonusRelic = at.kind === 'boss' && !unlock;
+  // Drink the Ichor: an infected elite's powers, offered while there is room for one.
+  const ichorChoices =
+    at.kind === 'elite' && at.infection?.length && run.powers.length < MAX_POWERS
+      ? at.infection.filter((id) => !run.powers.includes(id))
+      : [];
   next.phase = {
     t: 'reward',
     nodeId,
@@ -161,6 +183,7 @@ export const resolveCombat = (run: RunState, registry: Registry, won: boolean, p
     ...(relicChoices ? { relicChoices } : {}),
     ...(unlock ? { unlock } : {}),
     ...(bonusRelic ? { bonusRelic } : {}),
+    ...(ichorChoices.length ? { ichorChoices } : {}),
   };
   return next;
 };
@@ -238,6 +261,8 @@ export const skipRewardCard = (run: RunState): RunState => {
 const nextAct = (run: RunState): RunState => {
   const next = structuredClone(run);
   next.act += 1;
+  // Copper Mech grows each act: he gains one power from the shop's list.
+  next.copperPowers.push(...rollPowers(subSeed(run.seed, 'copperact', next.act), 1, next.copperPowers));
   next.map = generateMap(next.seed, next.act);
   next.currentNodeId = null;
   next.phase = { t: 'map' };
@@ -247,11 +272,15 @@ const nextAct = (run: RunState): RunState => {
 /** Leave a node view (store / enhance / rest / event / reward) back to the map. */
 export const leaveNode = (run: RunState): RunState => {
   const p = run.phase;
-  if (p.t !== 'store' && p.t !== 'enhance' && p.t !== 'rest' && p.t !== 'event' && p.t !== 'reward') return run;
+  if (p.t !== 'store' && p.t !== 'enhance' && p.t !== 'rest' && p.t !== 'event' && p.t !== 'reward' && p.t !== 'bound') return run;
   // Pending card/relic/unlock choices must be resolved before leaving a reward.
-  if (p.t === 'reward' && (p.cardChoices || p.relicChoices || p.unlock)) return run;
+  if (p.t === 'reward' && (p.cardChoices || p.relicChoices || p.unlock || p.ichorChoices)) return run;
   const at = node(run, p.nodeId);
   if (p.t === 'reward' && at?.kind === 'boss') return nextAct(run);
+  // Bound at a boss: the boss still bars the way, so the fight starts again.
+  if (p.t === 'bound' && at?.kind === 'boss') {
+    return { ...structuredClone(run), phase: { t: 'combat', nodeId: at.id, fightSeed: subSeed(run.seed, run.act, 'fight', at.id, 'bound', run.copperPowers.length) } };
+  }
   const next = structuredClone(run);
   next.map.nodes[p.nodeId]!.visited = true;
   next.phase = { t: 'map' };
@@ -333,6 +362,53 @@ export const enhanceAttune = (run: RunState, element: Element): RunState => {
   next.coins -= cost;
   next.heroUpgrades.push({ kind: 'attune', element });
   next.map.nodes[at.id]!.enhanceUsed = true;
+  return next;
+};
+
+// --- Copper Mech's powers ---------------------------------------------------------
+
+/**
+ * The two powers Copper Mech offers at this store, fixed by the node's seed (so buying one
+ * doesn't reshuffle the other). The leader's own bank ability is left out.
+ */
+export const storePowers = (run: RunState, registry: Registry, nodeId: string): string[] => {
+  const at = node(run, nodeId);
+  if (!at) return [];
+  const own = registry.leaders.get(run.leaderId)?.bank.ability;
+  return rollPowers(subSeed(at.seed, 'powers'), 2, own ? [own] : []);
+};
+
+/** Buy one of the store's powers: a deal that binds the leader to Copper Mech. */
+export const buyPower = (run: RunState, registry: Registry, powerId: string): RunState => {
+  if (run.phase.t !== 'store') return run;
+  const at = node(run, run.phase.nodeId);
+  if (!at || (at.powersBought ?? []).includes(powerId) || run.powers.includes(powerId)) return run;
+  if (!storePowers(run, registry, at.id).includes(powerId)) return run;
+  if (run.powers.length >= MAX_POWERS) return run;
+  const price = powerPrice(run.act);
+  if (run.coins < price) return run;
+  const next = structuredClone(run);
+  next.coins -= price;
+  next.powers.push(powerId);
+  next.map.nodes[at.id]!.powersBought = [...(at.powersBought ?? []), powerId];
+  return next;
+};
+
+/** Drink the Ichor: keep one of the infected elite's powers (bound like any other). */
+export const pickIchor = (run: RunState, powerId: string): RunState => {
+  if (run.phase.t !== 'reward' || !run.phase.ichorChoices?.includes(powerId)) return run;
+  if (run.powers.length >= MAX_POWERS) return run;
+  const next = structuredClone(run);
+  next.powers.push(powerId);
+  if (next.phase.t === 'reward') delete next.phase.ichorChoices;
+  return next;
+};
+
+/** Leave the Ichor alone; clears the gate. */
+export const skipIchor = (run: RunState): RunState => {
+  if (run.phase.t !== 'reward' || !run.phase.ichorChoices) return run;
+  const next = structuredClone(run);
+  if (next.phase.t === 'reward') delete next.phase.ichorChoices;
   return next;
 };
 
@@ -424,6 +500,8 @@ export const resolveCopperMech = (run: RunState, damage: number, killed: boolean
   const record = dealt > next.copperBest;
   if (record) next.copperBest = dealt;
   if (killed) next.adventureWon = true;
+  // Each death at his table makes him stronger: he gains one more power.
+  else next.copperPowers.push(...rollPowers(subSeed(run.seed, 'copperdeath', next.copperAttempts), 1, next.copperPowers));
   next.phase = { t: 'copperResult', damage: dealt, killed, record };
   return next;
 };

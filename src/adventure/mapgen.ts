@@ -5,9 +5,13 @@
  * layered DAG — every node connects only into the next layer, every node is
  * reachable from layer 0, and every path ends at the single boss node.
  */
+import { rollPowers } from '@adventure/data/powers';
 import { subSeed, makeRoller } from '@adventure/seed';
 import type { MapNode, NodeKind, RunMap } from '@adventure/schema';
 import { TRIAL_TWISTS } from '@adventure/trials';
+
+/** Share of plain fights (past the first row) that rogue Black Ichor infects. */
+export const ICHOR_CHANCE = 0.25;
 
 /** Non-boss layers per act: 7 in act 1, +1 per act, capped at 10. */
 const layerCount = (act: number): number => Math.min(10, 6 + act);
@@ -103,6 +107,11 @@ export const generateMap = (seed: number, act: number): RunMap => {
         visited: false,
         ...(kind === 'trial' ? { twistId: TRIAL_TWISTS[roll.int(TRIAL_TWISTS.length)]!.id } : {}),
       };
+      // Rogue Black Ichor: about one plain fight in four is infected with a power, and every
+      // elite carries two. Rolled from the node's own seed so the main roller is untouched.
+      const ichorRoll = makeRoller(subSeed(seed, act, 'ichor', id));
+      const infected = kind === 'elite' ? 2 : kind === 'combat' && l > 0 && ichorRoll.chance(ICHOR_CHANCE) ? 1 : 0;
+      if (infected) nodes[id]!.infection = rollPowers(subSeed(seed, act, 'ichorpower', id), infected);
     }
     layers.push(row);
   }

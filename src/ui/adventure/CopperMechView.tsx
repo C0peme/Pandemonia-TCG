@@ -45,6 +45,9 @@ export function CopperMechView({ run, fightSeed, onDetail }: {
     let initial = buildCopperMechState(registry, playerDeck(run.leaderId, buffedDeck), fightSeed);
     initial = applyRelicsToState(registry, initial, mods, subSeed(run.seed, 'coppermech', run.copperAttempts));
     applyHeroModsToState(initial, heroStateMods(run.leaderId, run.heroUpgrades));
+    // Bound powers on both sides: the player's deals, and every power he has gained.
+    if (run.powers.length) initial.players[0].bankPowers = [...run.powers];
+    if (run.copperPowers.length) initial.players[1].bankPowers = [...run.copperPowers];
     return { registry, initial };
     // Mount-scoped: the parent keys this component per attempt.
     // eslint-disable-next-line react-hooks/exhaustive-deps

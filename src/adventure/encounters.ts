@@ -276,6 +276,9 @@ export const buildFight = (base: Registry, run: RunState, nodeId: string, fightS
     const opener = initial.players[initial.active];
     opener.energy = Math.max(opener.energy, enc.boss.energyOverride);
   }
+  // Copper Mech's powers the player holds, and the rogue Black Ichor on this enemy.
+  if (run.powers.length) initial.players[0].bankPowers = [...run.powers];
+  if (node.infection?.length) initial.players[1].bankPowers = [...node.infection];
   // The boss's own bank (Ring Leader, Cleath and Autopus): applied to the enemy seat.
   if (enc.boss?.bank) {
     const foe = initial.players[1];

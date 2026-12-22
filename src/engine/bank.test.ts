@@ -439,3 +439,17 @@ describe('Clefius and Cardenas: Stress and Desperate Melody', () => {
     expect(state.players[0].bank).toBe(0);
   });
 });
+
+describe('borrowed powers (Adventure: Copper Mech and rogue Black Ichor)', () => {
+  it("a power adds another leader's stored rule to the bank, not its burst", () => {
+    const s = seated('kedou');
+    s.players[0].bankPowers = ['techtacles']; // Spare Parts: store 1 when one of your units dies
+    place(s, 0, 'ground1', unit({ owner: 0, attack: 0, hp: 1 }));
+    place(s, 1, 'ground1', unit({ owner: 1, attack: 3, hp: 3 }));
+    s.active = 1;
+    const { state } = act(s, { type: 'endTurn' });
+    expect(state.players[0].bank).toBe(1);
+    // Kedou's own burst is still Flame Seed: no Techtacles appear.
+    expect(allUnits(state, 0).some((u) => u!.cardId === 'critter-elite')).toBe(false);
+  });
+});

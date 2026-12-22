@@ -47,7 +47,9 @@ const bodiesOf = (s: GameState, p: PlayerId): UnitInstance[] =>
     return [...laneUnits(lane), ...(lane.standaloneFoundation ? [lane.standaloneFoundation] : [])];
   });
 
-const hasAbility = (s: GameState, p: PlayerId, id: string): boolean => s.players[p].bankAbility === id;
+/** Does `p`'s bank use the stored rule `id`, as its own ability or as a borrowed power? */
+const hasAbility = (s: GameState, p: PlayerId, id: string): boolean =>
+  s.players[p].bankAbility === id || Boolean(s.players[p].bankPowers?.includes(id));
 
 /**
  * Queue a bank choice for its owner: asked now if it is their turn, otherwise held until
@@ -369,7 +371,7 @@ export const refreshBankAuras = (s: GameState): void => {
 export const bankEndOfTurn = (s: GameState, p: PlayerId, events: GameEvent[], registry?: Registry): void => {
   const pl = s.players[p];
   const enemy = opponentOf(p);
-  if (pl.bankAbility === 'bankedHeat') {
+  if (hasAbility(s, p, 'bankedHeat')) {
     const n = bodiesOf(s, enemy).filter((u) => (u.status.burn ?? 0) > 0 || (u.status.poisoned ?? 0) > 0).length;
     if (n > 0) storeBank(s, p, n, events, registry);
   }
@@ -398,7 +400,7 @@ export const bankEndOfTurn = (s: GameState, p: PlayerId, events: GameEvent[], re
 /** Start of `p`'s turn: Watchful Eye, Spreading Cancer, deferred choices, waiting bursts. */
 export const bankStartOfTurn = (s: GameState, p: PlayerId, events: GameEvent[], registry?: Registry): void => {
   const pl = s.players[p];
-  if (pl.bankAbility === 'watchfulEye') {
+  if (hasAbility(s, p, 'watchfulEye')) {
     let n = 0;
     for (const l of LANES) {
       const lane = pl.lanes[l];
@@ -406,11 +408,13 @@ export const bankStartOfTurn = (s: GameState, p: PlayerId, events: GameEvent[], 
       for (const u of laneUnits(lane)) if (u.foundation) n++;
     }
     if (n > 0) storeBank(s, p, n, events, registry);
-  } else if (pl.bankAbility === 'faithful') {
+  }
+  if (hasAbility(s, p, 'faithful')) {
     // The faithful gather: 1 for every 2 bodies standing around her.
     const n = Math.floor(bodiesOf(s, p).length / 2);
     if (n > 0) storeBank(s, p, n, events, registry);
-  } else if (pl.bankAbility === 'spreadingCancer') {
+  }
+  if (pl.bankAbility === 'spreadingCancer') {
     const n = Math.floor(pl.bank / 2);
     if (n > 0) storeBank(s, p, n, events, registry);
   }

@@ -41,6 +41,9 @@ export const ECON = {
   BOSS_BASE: 150,
   BOSS_PER_ACT: 50,
   /** Enhancement pricing (see enhance.ts for the premium modifiers). */
+  /** Copper Mech's powers: a deal costs this, plus POWER_PER_ACT each act after the first. */
+  POWER_BASE: 90,
+  POWER_PER_ACT: 30,
   ENHANCE_BASE: 50,
   ENHANCE_PER_ACT: 25,
   /**
@@ -76,6 +79,9 @@ export const kindleHealAmount = (maxHp: number): number =>
 
 /** Coin cost to attune, rising with how many attunes are already owned. */
 export const attuneCost = (ownedAttunes: number): number => ECON.TRAIN_BASE + ECON.TRAIN_PER_LEVEL * ownedAttunes;
+
+/** Coin price of one of Copper Mech's powers in `act`. */
+export const powerPrice = (act: number): number => ECON.POWER_BASE + ECON.POWER_PER_ACT * (act - 1);
 
 export const round5 = (n: number): number => Math.round(n / 5) * 5;
 

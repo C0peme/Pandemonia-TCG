@@ -88,6 +88,10 @@ export const mapNodeSchema = z
     restUsed: z.boolean().optional(),
     /** Event nodes: which choice index was taken. */
     eventChoice: z.number().int().optional(),
+    /** Rogue Black Ichor: the powers (POWERS ids) this fight's enemy carries. */
+    infection: z.array(z.string()).optional(),
+    /** Store nodes: Copper Mech's powers already bought here. */
+    powersBought: z.array(z.string()).optional(),
   })
   .strict();
 export type MapNode = z.infer<typeof mapNodeSchema>;
@@ -129,8 +133,13 @@ export const runPhaseSchema = z.discriminatedUnion('t', [
      * so it can only trigger once.
      */
     bonusRelic: z.boolean().optional(),
+    /** Drink the Ichor: an infected elite's powers, one of which the player may keep (bound). */
+    ichorChoices: z.array(z.string()).optional(),
   }).strict(),
   z.object({ t: z.literal('dead'), act: z.number().int(), nodeId: z.string() }).strict(),
+  // Bound in death: a fight was lost while holding a power, so Copper Mech took the newest
+  // back in place of the run. The run goes on from the map at the health it had going in.
+  z.object({ t: z.literal('bound'), nodeId: z.string(), powerId: z.string() }).strict(),
   // --- Copper Mech (the endgame challenge) --------------------------------------
   // Not a map node: it is entered from the map at any time and returns there, so it
   // carries its own seed rather than a nodeId.
@@ -188,6 +197,10 @@ export const runStateSchema = z
     copperBest: z.number().int().min(0).default(0),
     copperAttempts: z.number().int().min(0).default(0),
     adventureWon: z.boolean().default(false),
+    /** Powers bought from Copper Mech or drunk from the Ichor (newest last), at most MAX_POWERS. */
+    powers: z.array(z.string()).default([]),
+    /** Powers Copper Mech has gained this run: one each act, one per death to him. */
+    copperPowers: z.array(z.string()).default([]),
     /** Monotonic counter for OwnedCard uids. */
     nextUid: z.number().int().min(0),
     map: runMapSchema,

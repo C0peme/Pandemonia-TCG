@@ -5,6 +5,9 @@ import type { RunState } from '@adventure/schema';
 import { rollStoreOffer, buyPrice, sellPrice } from '@adventure/economy';
 import { ownedCardDef } from '@adventure/runRegistry';
 import * as adv from '@adventure/store';
+import { storePowers } from '@adventure/run';
+import { powerPrice } from '@adventure/economy';
+import { MAX_POWERS, powerById } from '@adventure/data/powers';
 
 export function StoreView({ run, nodeId, onDetail }: { run: RunState; nodeId: string; onDetail: (d: Detail) => void }) {
   const { registry } = useContent();
@@ -37,6 +40,33 @@ export function StoreView({ run, nodeId, onDetail }: { run: RunState; nodeId: st
                 onClick={() => adv.buyCard(registry, idx)}
               >
                 {sold ? 'Sold out' : `Buy · ⊙ ${price}`}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      <h3>Copper Mech's deals</h3>
+      <p className="muted">
+        The Dragon Head bites and leaves a Mark, and the power comes with it. You hold at most {MAX_POWERS}.
+        Lose a fight while holding one and he takes the newest back in place of the run.
+      </p>
+      <div className="advpanel__grid">
+        {storePowers(run, registry, nodeId).map((id) => {
+          const power = powerById(id);
+          if (!power) return null;
+          const price = powerPrice(run.act);
+          const taken = (node.powersBought ?? []).includes(id) || run.powers.includes(id);
+          const full = run.powers.length >= MAX_POWERS;
+          return (
+            <div key={id} className={`advshop__slot${taken ? ' advshop__slot--sold' : ''}`}>
+              <div className="advtrain__opt">
+                <span className="advtrain__icon">🐉</span>
+                <span className="advtrain__label">{power.name}</span>
+                <span className="advtrain__desc muted">{power.text} Bites {power.bite}.</span>
+              </div>
+              <button className="advshop__buy" disabled={taken || full || run.coins < price} onClick={() => adv.buyPower(registry, id)}>
+                {taken ? 'Taken' : full ? 'No room' : `Make the deal · ⊙ ${price}`}
               </button>
             </div>
           );

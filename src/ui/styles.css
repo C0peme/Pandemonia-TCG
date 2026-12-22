@@ -1843,6 +1843,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 /* Map: elite node accent */
 .advmap__node--trial circle { stroke: #d06bd0; }
 .advmap__node--elite circle { stroke: #e0913a; stroke-width: 3; }
+.advmap__node--infected circle { fill: #1b0f22; stroke-dasharray: 4 3; }
+.advmap__node--infected .advmap__icon { fill: #c49ae6; }
 
 /* Rest site */
 .advrest__tabs { display: flex; gap: 8px; margin: 6px 0 10px; }

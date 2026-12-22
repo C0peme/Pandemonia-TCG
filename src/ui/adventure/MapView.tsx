@@ -1,6 +1,7 @@
 import type { NodeKind, RunState } from '@adventure/schema';
 import { reachableNodeIds } from '@adventure/run';
 import { trialById } from '@adventure/trials';
+import { powerById } from '@adventure/data/powers';
 import { bossForAct } from '@adventure/data/bosses';
 import { COPPER_MECH_HP, COPPER_MECH_ICON, COPPER_MECH_NAME } from '@adventure/data/copperMech';
 import * as adv from '@adventure/store';
@@ -68,6 +69,8 @@ export function MapView({ run }: { run: RunState }) {
           const tip = boss
             ? `${boss.name} — ${boss.gimmick}`
             : `${KIND_LABEL[n.kind]}${twist ? ` — ${twist.name}: ${twist.blurb}` : ''}`;
+          const ichor = n.infection?.map((id) => powerById(id)?.name ?? id) ?? [];
+          const fullTip = ichor.length ? `${tip} — infected with Black Ichor: ${ichor.join(', ')}` : tip;
           const cls = [
             'advmap__node',
             canGo ? 'advmap__node--go' : '',
@@ -76,10 +79,11 @@ export function MapView({ run }: { run: RunState }) {
             n.kind === 'boss' ? 'advmap__node--boss' : '',
             n.kind === 'trial' ? 'advmap__node--trial' : '',
             n.kind === 'elite' ? 'advmap__node--elite' : '',
+            ichor.length ? 'advmap__node--infected' : '',
           ].filter(Boolean).join(' ');
           return (
             <g key={n.id} className={cls} onClick={() => canGo && adv.pickNode(n.id)}>
-              <title>{tip}</title>
+              <title>{fullTip}</title>
               <circle cx={x} cy={y} r={n.kind === 'boss' ? 30 : 24} />
               <text x={x} y={y + 1} textAnchor="middle" dominantBaseline="middle" className="advmap__icon">
                 {n.kind === 'boss' && boss ? boss.icon : KIND_ICON[n.kind]}

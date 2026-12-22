@@ -69,3 +69,6 @@ export const chooseEventOption = (registry: Registry, idx: number): void => { if
 export const startCopperMech = (): void => { if (run) commit(reducer.startCopperMech(run)); };
 export const resolveCopperMech = (damage: number, killed: boolean): void => { if (run) commit(reducer.resolveCopperMech(run, damage, killed)); };
 export const leaveCopperMech = (): void => { if (run) commit(reducer.leaveCopperMech(run)); };
+export const buyPower = (registry: Registry, powerId: string): void => { if (run) commit(reducer.buyPower(run, registry, powerId)); };
+export const pickIchor = (powerId: string): void => { if (run) commit(reducer.pickIchor(run, powerId)); };
+export const skipIchor = (): void => { if (run) commit(reducer.skipIchor(run)); };

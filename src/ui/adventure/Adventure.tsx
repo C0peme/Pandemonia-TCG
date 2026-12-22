@@ -15,6 +15,7 @@ import { relicById } from '@adventure/data/relics';
 import { leaderUpgrade, signatureUpgrade } from '@adventure/hero';
 import { COPPER_MECH_HP, COPPER_MECH_ICON, COPPER_MECH_NAME } from '@adventure/data/copperMech';
 import * as adv from '@adventure/store';
+import { powerById } from '@adventure/data/powers';
 
 /** The ✦ Adventure tab — routes on the run phase. */
 export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
@@ -48,7 +49,24 @@ export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
         <div className="advpanel advpanel--center">
           <h2>{bossReward ? '♛ Boss defeated!' : '♛ Victory!'}</h2>
           <p className="advreward">+ ⊙ {phase.coins}</p>
-          {phase.cardChoices ? (
+          {phase.ichorChoices ? (
+            <div className="advrelicpick">
+              <p className="muted">The elite's Ichor pools at your feet. Drink it to keep one of its powers, bound to Copper Mech like any deal.</p>
+              <div className="advrelicpick__grid">
+                {phase.ichorChoices.map((id) => {
+                  const power = powerById(id);
+                  return power ? (
+                    <button key={id} className="advrelic" onClick={() => adv.pickIchor(id)}>
+                      <span className="advrelic__icon">⬣</span>
+                      <span className="advrelic__name">{power.name}</span>
+                      <span className="advrelic__blurb">{power.text}</span>
+                    </button>
+                  ) : null;
+                })}
+              </div>
+              <button onClick={() => adv.skipIchor()}>Leave the Ichor</button>
+            </div>
+          ) : phase.cardChoices ? (
             <div className="advcardpick">
               <p className="muted">Choose a card to add (or skip to stay lean):</p>
               <div className="advcardpick__grid">
@@ -112,6 +130,19 @@ export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
               </button>
             </>
           )}
+        </div>
+      )}
+      {phase.t === 'bound' && (
+        <div className="advpanel advpanel--center">
+          <h2>🐉 Bound in death</h2>
+          <p className="advreward">Copper Mech takes back {powerById(phase.powerId)?.name ?? 'a power'}.</p>
+          <p className="muted">
+            You fell, but the deal holds: your body turns to Black Ichor and he feeds on it, so the run goes on at the health
+            you had before the fight. He will use that power against you at his table.
+          </p>
+          <button className="btn-end" onClick={() => adv.leaveNode()}>
+            {run.map.nodes[phase.nodeId]?.kind === 'boss' ? 'Face the boss again →' : 'Back to the map →'}
+          </button>
         </div>
       )}
       {phase.t === 'copperResult' && (

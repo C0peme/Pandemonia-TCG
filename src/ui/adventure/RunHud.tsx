@@ -5,6 +5,7 @@ import { ELEMENT_SYMBOL } from '@ui/ElementRune';
 import type { RunState } from '@adventure/schema';
 import { ownedCardDef } from '@adventure/runRegistry';
 import { relicById } from '@adventure/data/relics';
+import { powerById } from '@adventure/data/powers';
 import { COPPER_MECH_HP, COPPER_MECH_ICON, COPPER_MECH_NAME } from '@adventure/data/copperMech';
 import * as adv from '@adventure/store';
 
@@ -32,6 +33,16 @@ export function RunHud({ run, onDetail }: { run: RunState; onDetail: (d: Detail)
       {run.copperBest > 0 && (
         <span className="advhud__stat" title={`Best damage dealt to ${COPPER_MECH_NAME}: ${run.copperBest} of ${COPPER_MECH_HP}.`}>
           {COPPER_MECH_ICON} {run.copperBest}
+        </span>
+      )}
+      {run.powers.length > 0 && (
+        <span className="advhud__stat" title={`Copper Mech's deals: ${run.powers.map((id) => powerById(id)?.name ?? id).join(', ')}. Lose a fight and he takes the newest back.`}>
+          🐉 {run.powers.map((id) => powerById(id)?.name ?? id).join(' · ')}
+        </span>
+      )}
+      {run.copperPowers.length > 0 && (
+        <span className="advhud__stat" title={`Powers Copper Mech has gained: ${run.copperPowers.map((id) => powerById(id)?.name ?? id).join(', ')}.`}>
+          {COPPER_MECH_ICON}+{run.copperPowers.length}
         </span>
       )}
       {run.adventureWon && <span className="advhud__stat advhud__stat--won" title="You destroyed the Copper Mech.">♛ VICTOR</span>}

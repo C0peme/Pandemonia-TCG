@@ -21,6 +21,8 @@
  * to be a reasonable, unexciting player so the numbers track content changes rather than
  * cleverness, and it is swappable so two policies can be compared on one build.
  */
+import { MAX_POWERS } from '@adventure/data/powers';
+import { powerPrice } from '@adventure/economy';
 import type { Registry } from '@cards/registry';
 import type { Element } from '@cards/schema';
 import type { MapNode, OwnedCard, RunState } from '@adventure/schema';
@@ -49,6 +51,9 @@ import {
   restTakeCard,
   restKindle,
   chooseEventOption,
+  buyPower,
+  pickIchor,
+  storePowers,
 } from '@adventure/run';
 
 /** One fight as it happened, in run order. */
@@ -206,6 +211,9 @@ export interface RunSimOptions {
 }
 
 /** Hard ceiling on reducer steps, so a policy that stops making progress ends the run. */
+/** Coins a run keeps after buying one of Copper Mech's powers (sim policy). */
+const POWER_SPARE_COINS = 60;
+
 const STEP_GUARD = 4000;
 
 /**
@@ -291,6 +299,7 @@ export const simulateRun = (
         // the loop re-enters this case until the phase is clean.
         if (p.unlock) { run = claimUnlock(run); break; }
         if (p.relicChoices?.length) { run = pickRelic(run, policy.pickRelic(run, p.relicChoices)); break; }
+        if (p.ichorChoices?.length) { run = pickIchor(run, p.ichorChoices[0]!); break; }
         if (p.cardChoices?.length) {
           const take = policy.takeRewardCard(run, p.cardChoices, base);
           run = take ? pickRewardCard(run, take) : skipRewardCard(run);
@@ -304,6 +313,16 @@ export const simulateRun = (
 
       case 'store': {
         run = settle(run, shopAtStore(run, base));
+        // Copper Mech's deal: an ordinary player takes one when it leaves coins to spare.
+        if (run.powers.length < MAX_POWERS && run.coins >= powerPrice(run.act) + POWER_SPARE_COINS) {
+          const [offer] = storePowers(run, base, run.phase.t === 'store' ? run.phase.nodeId : '');
+          if (offer) run = buyPower(run, base, offer);
+        }
+        run = leaveNode(run);
+        break;
+      }
+
+      case 'bound': {
         run = leaveNode(run);
         break;
       }
