@@ -317,7 +317,7 @@ const rawCards = [
   { id: 'sig-last-shift', name: 'Last Shift', element: 'earth', text: 'Signature: their units get +2 attack, Brittle, Strike Through and Pierce.', tags: ['signature'], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'buff', target: 'all-ally', stat: { attack: 2 }, keywords: { brittle: true, strikeThrough: true, pierce: true } }] },
   { id: 'salt-pillar', name: 'Salt Pillar', element: 'earth', text: 'Foundation. Grants Tough 1 to the unit on top.', tags: [], wip: false, type: 'foundation', cost: { energy: 2, pips: 1 }, attack: 1, hp: 3, keywords: {}, grants: { keywords: { tough: 1 } } },
   { id: 'call-the-faithful', name: 'Call the Faithful', element: 'earth', text: 'Summon two Salt Soldiers (2/2).', tags: [], wip: false, type: 'spell', cost: { energy: 4, pips: 1 }, effects: [{ kind: 'summon', cardId: 'salt-soldier' }, { kind: 'summon', cardId: 'salt-soldier' }] },
-  { id: 'hard-worker', name: 'Hard Worker', element: 'earth', text: 'Brittle: attacks once then destroys itself.', tags: [], wip: false, type: 'unit', cost: { energy: 2, pips: 1 }, attack: 4, hp: 3, keywords: { brittle: true } },
+  { id: 'hard-worker', name: 'Hard Worker', element: 'earth', text: 'Brittle: attacks once then destroys itself.', tags: [], wip: false, type: 'unit', cost: { energy: 2, pips: 1 }, attack: 3, hp: 3, keywords: { brittle: true } },
   { id: 'overtime', name: 'Overtime', element: 'earth', text: 'An ally unit gets +2 attack and Brittle.', tags: [], wip: false, type: 'spell', cost: { energy: 1 }, effects: [{ kind: 'buff', target: 'ally', stat: { attack: 2 }, keywords: { brittle: true } }] },
   { id: 'iron-ward', name: 'Iron Ward', element: 'water', text: 'Give an ally unit Shield 1.', tags: [], wip: false, type: 'spell', cost: { energy: 2, pips: 1 }, effects: [{ kind: 'applyStatus', amount: 1, target: 'ally', status: 'shield' }] },
   { id: 'purify', name: 'Purify', element: 'water', text: 'Remove all status effects from an allied unit.', tags: [], wip: false, type: 'spell', cost: { energy: 0 }, effects: [{ kind: 'cleanse', target: 'ally' }] },
@@ -625,20 +625,20 @@ export const deckLaneControl = parseDeck({ name: 'Lane Control', leaderId: 'naif
 // Judgement of Salt hits every enemy unit for 1 per 2 of them. Call the Faithful and Hivemind
 // Surge widen and pump the board; the Clintonia walls keep it standing.
 export const deckFaithful = parseDeck({ name: 'Faithful', leaderId: 'saltmother', cards: [
-  { cardId: 'quarry-hand', count: 3 }, { cardId: 'pebble-pup', count: 3 }, { cardId: 'mud-crab', count: 2 }, { cardId: 'gravel-hound', count: 2 },
-  { cardId: 'salt-pillar', count: 3 }, { cardId: 'call-the-faithful', count: 3 }, { cardId: 'barbed-sentinel', count: 2 }, { cardId: 'galatian-spirit', count: 2 },
-  { cardId: 'runestone-keeper', count: 2 }, { cardId: 'salt-golem', count: 2 }, { cardId: 'granite-ox', count: 2 }, { cardId: 'spiked-base', count: 2 },
-  { cardId: 'hivemind-surge', count: 2 },
+  { cardId: 'pebble-pup', count: 3 }, { cardId: 'quarry-hand', count: 3 }, { cardId: 'salt-pillar', count: 3 }, { cardId: 'call-the-faithful', count: 3 },
+  { cardId: 'hive-spawn', count: 3 }, { cardId: 'brood-mother', count: 2 }, { cardId: 'brood-warlord', count: 2 }, { cardId: 'hivemind-surge', count: 2 },
+  { cardId: 'gravel-hound', count: 2 }, { cardId: 'mercenary', count: 2 }, { cardId: 'barbed-sentinel', count: 2 }, { cardId: 'granite-ox', count: 1 },
+  { cardId: 'rally-banner', count: 2 },
 ] });
 
 // Overwork plan (Clefius and Cardenas): miners who spend themselves (Brittle, Kamikaze,
 // Sacrifice) hit hard once and fill the Stress bank as they go; Desperate Melody then gives
 // every unit +1/+1. Overtime turns any body into one more Brittle swing.
 export const deckOverwork = parseDeck({ name: 'Overwork', leaderId: 'clefiuscardenas', cards: [
-  { cardId: 'magma-brute', count: 3 }, { cardId: 'ashen-bomber', count: 3 }, { cardId: 'powder-monkey', count: 3 }, { cardId: 'pumpkindle', count: 2 },
-  { cardId: 'swift-falcon', count: 2 }, { cardId: 'pyre-fiend', count: 2 }, { cardId: 'hard-worker', count: 3 }, { cardId: 'overtime', count: 2 },
-  { cardId: 'quarry-hand', count: 2 }, { cardId: 'coal-runner', count: 2 }, { cardId: 'gravel-hound', count: 2 }, { cardId: 'tremor', count: 2 },
-  { cardId: 'granite-ox', count: 2 },
+  { cardId: 'magma-brute', count: 3 }, { cardId: 'ashen-bomber', count: 3 }, { cardId: 'powder-monkey', count: 3 }, { cardId: 'hard-worker', count: 3 },
+  { cardId: 'overtime', count: 2 }, { cardId: 'pyre-fiend', count: 2 }, { cardId: 'brood-warlord', count: 2 }, { cardId: 'coal-runner', count: 3 },
+  { cardId: 'gravel-hound', count: 2 }, { cardId: 'mercenary', count: 2 }, { cardId: 'tremor', count: 2 }, { cardId: 'granite-ox', count: 2 },
+  { cardId: 'pumpkindle', count: 1 },
 ] });
 
 export const starterDecks = [

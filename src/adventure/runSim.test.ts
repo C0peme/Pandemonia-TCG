@@ -99,9 +99,11 @@ describe('simulateRun', () => {
   });
 
   it('a policy override changes the run', () => {
-    const greedy = simulateRun(base, 'orsyric', 9, fast);
+    // A seed whose greedy run lives long enough to take several cards (seed 9 died on its
+    // second fight once the two new leaders joined the encounter pool).
+    const greedy = simulateRun(base, 'orsyric', 5, fast);
     // Skipping every reward card is a materially different player.
-    const lean = simulateRun(base, 'orsyric', 9, { ...fast, policy: { takeRewardCard: () => null } });
+    const lean = simulateRun(base, 'orsyric', 5, { ...fast, policy: { takeRewardCard: () => null } });
     expect(lean.deckSize).toBeLessThan(greedy.deckSize);
   });
 

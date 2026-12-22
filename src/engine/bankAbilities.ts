@@ -143,7 +143,7 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
     burst: {
       name: 'Judgement of Salt',
       spend: 'all',
-      text: 'When full: spends all 6. Every enemy unit takes 1 damage for every 2 of her units in play.',
+      text: 'When full: spends all 6. Every enemy unit and the enemy leader take 1 damage for each of her units in play, at most 3.',
     },
   },
   stress: {
@@ -152,7 +152,7 @@ export const BANK_ABILITIES: Readonly<Record<string, BankAbility>> = {
       name: 'Stress',
       text: 'Each time one of their units with Brittle or Kamikaze dies, or one of their units is Sacrificed, store 1.',
     },
-    burst: { name: 'Desperate Melody', spend: 4, text: 'When full: spends 4. Each of their units gets +1/+1.' },
+    burst: { name: 'Desperate Melody', spend: 4, text: 'When full: spends 4. Each of their units gets +1/+1, then a Hard Worker joins them.' },
   },
   /** Copper Mech, Adventure's house leader. */
   copperHoard: {

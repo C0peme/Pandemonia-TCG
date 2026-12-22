@@ -67,6 +67,9 @@ const queueChoice = (s: GameState, choice: PendingChoice): void => {
  */
 export const BANK_LEFTOVER_MAX = 2;
 
+/** Most damage Judgement of Salt deals, however many of her units stand (a balance dial). */
+export const JUDGEMENT_MAX = 3;
+
 /** Store `n` Manna into `p`'s bank. Returns how much went in (the rest is lost). */
 export const storeBank = (
   s: GameState,
@@ -220,19 +223,24 @@ export const checkBurst = (s: GameState, p: PlayerId, events: GameEvent[], regis
     case 'faithful': {
       // Judgement of Salt: 1 damage to every enemy body for every 2 of her bodies. With
       // fewer than 2 it would deal nothing, so it waits, full, for the faithful to gather.
-      const amount = Math.floor(bodiesOf(s, p).length / 2);
-      if (amount <= 0 || !enemies.length) return false;
+      const amount = Math.min(JUDGEMENT_MAX, bodiesOf(s, p).length);
+      if (amount <= 0) return false;
       spend(s, p, cost, events, burst.name);
       const fx: Effect[] = [{ kind: 'damage', amount, target: 'enemy' }];
       for (const u of enemies) applyEffects(s, p, fx, [{ kind: 'unit', iid: u.iid }], undefined, events, registry);
+      damageLeader(s, enemy, amount, events, registry);
       processDeaths(s, events, undefined, registry);
       return true;
     }
     case 'stress': {
-      // Desperate Melody: every one of their units works harder, for good.
-      if (!unitsOf(s, p).length) return false;
+      // Desperate Melody: every one of their units works harder, for good, and Cardenas
+      // puts one more Hard Worker on the line (when a lane has room).
+      const worker = registry?.cards.get('hard-worker');
+      const room = LANES.some((l) => !s.players[p].lanes[l].front);
+      if (!unitsOf(s, p).length && !(worker && room)) return false;
       spend(s, p, cost, events, burst.name);
-      applyEffects(s, p, [{ kind: 'buff', stat: { attack: 1, hp: 1 }, target: 'all-ally' }], [], undefined, events, registry);
+      if (unitsOf(s, p).length) applyEffects(s, p, [{ kind: 'buff', stat: { attack: 1, hp: 1 }, target: 'all-ally' }], [], undefined, events, registry);
+      if (worker && room) applyEffects(s, p, [{ kind: 'summon', cardId: 'hard-worker' }], [], undefined, events, registry);
       return true;
     }
     case 'shellStep': {
