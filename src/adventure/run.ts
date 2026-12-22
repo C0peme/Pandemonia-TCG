@@ -67,7 +67,23 @@ export const startRun = (leaderId: string, seed: number, registry?: Registry, op
     currentNodeId: null,
     phase: { t: 'map' },
   };
-  return { ...run, map: mistMap(run) };
+  return { ...run, map: drawEvents(run, mistMap(run)) };
+};
+
+/**
+ * Draw every event place's event when the act begins, none met before this run and none
+ * twice, so each place card can name its event from the start.
+ */
+const drawEvents = (run: RunState, map: RunState['map']): RunState['map'] => {
+  const out = structuredClone(map);
+  const taken = [...run.eventsSeen, ...lockedOf(run, 'event')];
+  const places = Object.values(out.nodes).filter((n) => n.kind === 'event').sort((a, b) => a.layer - b.layer || a.col - b.col);
+  for (const n of places) {
+    const ev = eventForNode(n.seed, taken);
+    n.eventId = ev.id;
+    taken.push(ev.id);
+  }
+  return out;
 };
 
 export { mist };
@@ -175,10 +191,11 @@ export const pickNode = (run: RunState, id: string, pay?: 'hp' | 'coins'): RunSt
       next.phase = { t: 'rest', nodeId: id };
       break;
     case 'event': {
-      // Draw the event now, from those not yet met this run, and keep it on the node.
-      const ev = eventForNode(target.seed, [...run.eventsSeen, ...lockedOf(run, 'event')]);
+      // The event was drawn when the act began (so its place card can name it); an
+      // injected node without one draws now, from those not yet met this run.
+      const ev = (target.eventId ? eventById(target.eventId) : undefined) ?? eventForNode(target.seed, [...run.eventsSeen, ...lockedOf(run, 'event')]);
       next.map.nodes[id]!.eventId = ev.id;
-      next.eventsSeen.push(ev.id);
+      if (!next.eventsSeen.includes(ev.id)) next.eventsSeen.push(ev.id);
       next.phase = { t: 'event', nodeId: id };
       break;
     }
@@ -365,7 +382,7 @@ const nextAct = (run: RunState): RunState => {
   // Copper Mech's reach (Deep Mist): he gains one more power for each stack.
   next.copperPowers.push(...rollPowers(subSeed(run.seed, 'copperact', next.act), 1 + mist(next, 'copperReach'), next.copperPowers));
   next.map = generateMap(next.seed, next.act);
-  next.map = mistMap(next);
+  next.map = drawEvents(next, mistMap(next));
   next.currentNodeId = null;
   next.phase = { t: 'map' };
   return next;

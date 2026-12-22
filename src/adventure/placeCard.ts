@@ -7,11 +7,12 @@
 import type { Registry } from '@cards/registry';
 import type { MapNode, RunState } from '@adventure/schema';
 import { rollEncounter } from '@adventure/encounters';
-import { lockedOf, mist } from '@adventure/run';
+import { enhanceOffers, lockedOf, mist, storeStock } from '@adventure/run';
 import { powerById } from '@adventure/data/powers';
 import { trialById } from '@adventure/trials';
-import { ECON, restHealAmount } from '@adventure/economy';
+import { restHealAmount } from '@adventure/economy';
 import { aggregateMods } from '@adventure/relics';
+import { eventById } from '@adventure/data/events';
 
 export interface PlaceLine {
   label: string;
@@ -78,24 +79,31 @@ export const placeInfo = (base: Registry, run: RunState, nodeId: string): PlaceI
     tag, title, blurb, lines, danger: 0, coins: 0, infected: false, fight: false,
   });
   switch (n.kind) {
-    case 'store':
+    case 'store': {
+      const stock = storeStock(run, base, nodeId);
+      const best = [...stock].sort((a, b) => b.price - a.price)[0];
+      const bestName = best ? base.cards.get(best.cardId)?.name : undefined;
       return simple('Store', "Copper Mech's store", 'Cards, his deals, and the Dragon Head.', [
-        { label: 'Stock', text: `${ECON.STORE_SLOTS - Math.min(mist(run, 'leanStores'), 3)} cards, one at half price, one already enhanced` },
+        { label: 'Stock', text: `${stock.length} cards, one at half price, one already enhanced` },
+        ...(bestName ? [{ label: 'Best', text: `${bestName} for ${best!.price} coins` }] : []),
         { label: 'Deals', text: 'Two of his powers for sale' },
         { label: 'Head', text: 'Feed it a card, or reroll the stock' },
       ]);
+    }
     case 'enhance':
       return simple('Enhancing', 'An altar', 'Change one card for good, or deepen your bank.', [
-        { label: 'Offers', text: `Pick 1 of ${ECON.ENHANCE_CHOICES}` },
+        { label: 'Offers', text: enhanceOffers(run, nodeId).map((o) => o.label).join(', ') },
       ]);
     case 'rest':
       return simple('Rest', 'A clearing to rest', 'One service: rest, take a card, or Kindle.', [
         { label: 'Heal', text: `About ${restHealAmount(run.maxHp)} health` },
       ]);
-    case 'event':
-      return simple('Event', 'Something copied', 'A place the forest swallowed. You see it when you arrive.', [
-        { label: 'Risk', text: 'Two steps, and a real choice' },
+    case 'event': {
+      const ev = n.eventId ? eventById(n.eventId) : undefined;
+      return simple('Event', ev ? ev.title : 'Something copied', ev ? `${ev.place}. ${ev.body}` : 'A place the forest swallowed.', [
+        { label: 'Steps', text: 'Two steps, and a real choice' },
       ]);
+    }
     default:
       return simple('Place', n.kind, '', []);
   }

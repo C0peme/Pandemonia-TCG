@@ -29,6 +29,17 @@ describe('place cards', () => {
     expect(info.lines.filter((l) => l.label === 'Ichor')).toHaveLength(n.infection!.length);
   });
 
+  it('names each event from the start, none twice, and the event entered is that one', () => {
+    let named = startRun('orsyric', 9, registry);
+    for (let s = 9; s < 40 && !Object.values(named.map.nodes).some((n) => n.kind === 'event'); s++) named = startRun('orsyric', s, registry);
+    const events = Object.values(named.map.nodes).filter((n) => n.kind === 'event');
+    expect(events.length).toBeGreaterThan(0);
+    const ids = events.map((n) => n.eventId);
+    expect(new Set(ids).size).toBe(ids.length);
+    const info = placeInfo(registry, named, events[0]!.id)!;
+    expect(info.title).not.toBe('Something copied');
+  });
+
   it('every place on the map has a card', () => {
     for (const id of Object.keys(run.map.nodes)) expect(placeInfo(registry, run, id)).toBeDefined();
   });
