@@ -55,7 +55,7 @@ export function StoreView({ run, nodeId, onDetail }: { run: RunState; nodeId: st
 
       <h3>Copper Mech's deals</h3>
       <p className="muted">
-        The Dragon Head bites and leaves a Mark, and the power comes with it. You hold at most {MAX_POWERS}.
+        “Hold out your arm. It only bites once.” The Dragon Head bites and leaves a Mark, and the power comes with it. You hold at most {MAX_POWERS}.
         Lose a fight while holding one and he takes the newest back in place of the run.
       </p>
       <div className="advpanel__grid">
