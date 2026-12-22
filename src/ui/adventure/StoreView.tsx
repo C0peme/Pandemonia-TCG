@@ -1,38 +1,45 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useContent } from '@ui/useContent';
 import { MiniCard, type Detail } from '@ui/App';
 import type { RunState } from '@adventure/schema';
-import { rollStoreOffer, buyPrice, sellPrice } from '@adventure/economy';
+import { sellPrice, headPrice, rerollPrice, ECON } from '@adventure/economy';
 import { ownedCardDef } from '@adventure/runRegistry';
 import * as adv from '@adventure/store';
-import { storePowers } from '@adventure/run';
+import { storePowers, storeStock } from '@adventure/run';
 import { powerPrice } from '@adventure/economy';
 import { MAX_POWERS, powerById } from '@adventure/data/powers';
 
 export function StoreView({ run, nodeId, onDetail }: { run: RunState; nodeId: string; onDetail: (d: Detail) => void }) {
   const { registry } = useContent();
-  const [selling, setSelling] = useState(false);
+  const [list, setList] = useState<'sell' | 'feed' | null>(null);
   const node = run.map.nodes[nodeId];
   const leader = registry.leaders.get(run.leaderId);
-  const offer = useMemo(
-    () => (node && leader ? rollStoreOffer(registry, node.seed, leader.element) : []),
-    [registry, node, leader],
-  );
   if (!node || !leader) return null;
+  const stock = storeStock(run, registry, nodeId);
   const bought = node.bought ?? [];
+  const atFloor = run.deck.length <= ECON.DECK_FLOOR;
+  const reroll = rerollPrice(node.rerolls ?? 0);
+  const feed = headPrice(run.headEaten);
 
   return (
     <div className="advpanel">
       <h2>⌸ Store</h2>
-      <p className="muted">Cards of your element ({leader.element}) are cheaper. You may sell one card per visit.</p>
+      <p className="muted">
+        Cards of your element ({leader.element}) are cheaper. One card is on sale and one comes enhanced. You may sell one card per visit.
+      </p>
       <div className="advpanel__grid">
-        {offer.map((cardId, idx) => {
-          const card = registry.cards.get(cardId);
-          if (!card) return null;
-          const price = buyPrice(card, leader.element);
+        {stock.map((slot, idx) => {
+          const base = registry.cards.get(slot.cardId);
+          if (!base) return null;
+          const card = slot.enhancement
+            ? ownedCardDef(registry, { uid: 'preview', cardId: slot.cardId, enhancements: [slot.enhancement.enhancement] }) ?? base
+            : base;
+          const price = slot.price;
           const sold = bought.includes(idx);
           return (
-            <div key={idx} className={`advshop__slot${sold ? ' advshop__slot--sold' : ''}`}>
+            <div key={`${node.rerolls ?? 0}-${idx}`} className={`advshop__slot${sold ? ' advshop__slot--sold' : ''}`}>
+              {slot.sale && <span className="advshop__tag">Half price</span>}
+              {slot.enhancement && <span className="advshop__tag">{slot.enhancement.label}</span>}
               <MiniCard card={card} onClick={() => onDetail({ kind: 'card', card })} />
               <button
                 className="advshop__buy"
@@ -74,13 +81,35 @@ export function StoreView({ run, nodeId, onDetail }: { run: RunState; nodeId: st
       </div>
 
       <div className="advpanel__actions">
-        <button onClick={() => setSelling((s) => !s)} disabled={node.soldThisVisit}>
-          {node.soldThisVisit ? '✓ Sold this visit' : selling ? 'Hide sell list' : '⊙ Sell a card…'}
+        <button onClick={() => adv.rerollStore()} disabled={run.coins < reroll}>↻ Reroll · ⊙ {reroll}</button>
+        <button onClick={() => setList((l) => (l === 'sell' ? null : 'sell'))} disabled={node.soldThisVisit || atFloor}>
+          {node.soldThisVisit ? '✓ Sold this visit' : list === 'sell' ? 'Hide sell list' : '⊙ Sell a card…'}
+        </button>
+        <button onClick={() => setList((l) => (l === 'feed' ? null : 'feed'))} disabled={node.headFed || atFloor || run.coins < feed}>
+          {node.headFed ? '✓ The Head has eaten' : list === 'feed' ? 'Hide' : `🐉 Feed the Head · ⊙ ${feed}`}
         </button>
         <button className="btn-end" onClick={() => adv.leaveNode()}>Leave store →</button>
       </div>
 
-      {selling && !node.soldThisVisit && (
+      {atFloor && <p className="muted">Your deck is at {ECON.DECK_FLOOR} cards, the least it can hold.</p>}
+      {list === 'feed' && !node.headFed && !atFloor && (
+        <div className="advpanel__grid">
+          {run.deck.map((owned) => {
+            const def = ownedCardDef(registry, owned);
+            if (!def) return null;
+            return (
+              <div key={owned.uid} className="advshop__slot">
+                <MiniCard card={def} onClick={() => onDetail({ kind: 'card', card: def })} />
+                <button className="advshop__buy" disabled={run.coins < feed} onClick={() => { adv.feedHead(owned.uid); setList(null); }}>
+                  Feed · ⊙ {feed}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {list === 'sell' && !node.soldThisVisit && !atFloor && (
         <div className="advpanel__grid">
           {run.deck.map((owned) => {
             const def = ownedCardDef(registry, owned);
@@ -92,8 +121,8 @@ export function StoreView({ run, nodeId, onDetail }: { run: RunState; nodeId: st
                 <MiniCard card={def} onClick={() => onDetail({ kind: 'card', card: def })} />
                 <button
                   className="advshop__buy"
-                  disabled={run.deck.length <= 1}
-                  onClick={() => { adv.sellCard(registry, owned.uid); setSelling(false); }}
+                  disabled={atFloor}
+                  onClick={() => { adv.sellCard(registry, owned.uid); setList(null); }}
                 >
                   Sell · ⊙ {price}
                 </button>

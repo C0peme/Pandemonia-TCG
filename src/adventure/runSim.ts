@@ -29,8 +29,8 @@ import type { MapNode, OwnedCard, RunState } from '@adventure/schema';
 import { playOutGame } from '@engine/sim';
 import { makeRoller, subSeed, type Roller } from '@adventure/seed';
 import { buildFight } from '@adventure/encounters';
-import { buyPrice, rollStoreOffer, attuneCost } from '@adventure/economy';
-import { rollEnhanceOffer, canApply } from '@adventure/enhance';
+import { attuneCost } from '@adventure/economy';
+import { canApply } from '@adventure/enhance';
 import { aggregateMods } from '@adventure/relics';
 import { eventStep, type EventChoice } from '@adventure/data/events';
 import {
@@ -45,6 +45,8 @@ import {
   leaveNode,
   buyCard,
   applyEnhancement,
+  enhanceOffers,
+  storeStock,
   enhanceAttune,
   restHeal,
   restCardOffer,
@@ -402,19 +404,15 @@ const shopAtStore = (run: RunState, base: Registry): RunState => {
   if (!at || !leader) return run;
   let cur = run;
   for (let guard = 0; guard < 16; guard++) {
-    const mods = aggregateMods(cur.relics);
-    const offer = rollStoreOffer(base, at.seed, leader.element, mods.extraStoreSlots);
+    const stock = storeStock(cur, base, at.id);
     const bought = new Set(cur.map.nodes[at.id]?.bought ?? []);
     let bestIdx = -1;
     let bestPrice = -1;
-    offer.forEach((cardId, idx) => {
+    stock.forEach((slot, idx) => {
       if (bought.has(idx)) return;
-      const card = base.cards.get(cardId);
-      if (!card) return;
-      const price = buyPrice(card, leader.element, mods);
       // Price tracks cost tracks power under this pricing model, so "most expensive
       // affordable" is the same greedy rule a player follows at a shop.
-      if (price <= cur.coins && price > bestPrice) { bestPrice = price; bestIdx = idx; }
+      if (slot.price <= cur.coins && slot.price > bestPrice) { bestPrice = slot.price; bestIdx = idx; }
     });
     if (bestIdx < 0) break;
     const next = buyCard(cur, base, bestIdx);
@@ -430,11 +428,11 @@ const upgradeAtEnhance = (run: RunState, base: Registry): RunState => {
   const at = run.map.nodes[run.phase.nodeId];
   const leader = base.leaders.get(run.leaderId);
   if (!at || !leader) return run;
-  const offer = rollEnhanceOffer(at.seed, run.act);
-  const price = Math.round(offer.price * aggregateMods(run.relics).enhanceDiscount);
-  if (run.coins >= price) {
-    // Put the buff on the biggest card it legally fits: an enhancement on a one-drop is
-    // the same price as one on a finisher.
+  // Try the place's choices in order: buff the biggest card the choice legally fits, since
+  // an enhancement on a one-drop is the same price as one on a finisher.
+  for (const [choice, offer] of enhanceOffers(run, at.id).entries()) {
+    const price = Math.round(offer.price * aggregateMods(run.relics).enhanceDiscount);
+    if (run.coins < price) continue;
     const eligible = run.deck
       .filter((c: OwnedCard) => {
         const card = base.cards.get(c.cardId);
@@ -443,7 +441,7 @@ const upgradeAtEnhance = (run: RunState, base: Registry): RunState => {
       .sort((a, b) => cardWeight(base, b.cardId) - cardWeight(base, a.cardId));
     const target = eligible[0];
     if (target) {
-      const next = applyEnhancement(run, base, target.uid);
+      const next = applyEnhancement(run, base, target.uid, choice);
       if (next !== run) return next;
     }
   }

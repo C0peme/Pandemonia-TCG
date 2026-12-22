@@ -15,6 +15,7 @@ import { relicById } from '@adventure/data/relics';
 import { leaderUpgrade, signatureUpgrade } from '@adventure/hero';
 import { COPPER_MECH_HP, COPPER_MECH_ICON, COPPER_MECH_NAME } from '@adventure/data/copperMech';
 import * as adv from '@adventure/store';
+import { skipCoins } from '@adventure/economy';
 import { powerById } from '@adventure/data/powers';
 
 /** The ✦ Adventure tab — routes on the run phase. */
@@ -77,7 +78,7 @@ export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
                   ) : null;
                 })}
               </div>
-              <button onClick={() => adv.skipRewardCard()}>Skip — no card</button>
+              <button onClick={() => adv.skipRewardCard()}>Skip, take ⊙ {skipCoins(run.act)}</button>
             </div>
           ) : phase.relicChoices ? (
             <div className="advrelicpick">

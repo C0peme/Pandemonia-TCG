@@ -47,6 +47,20 @@ export const ECON = {
   /** Cutting through an overgrown path costs this much health, or these coins. */
   OVERGROWN_HP: 3,
   OVERGROWN_COINS: 20,
+  /** Skipping a card pick pays this, plus SKIP_PER_ACT each act after the first. */
+  SKIP_COINS: 8,
+  SKIP_PER_ACT: 4,
+  /** Feed the Head: the Dragon Head eats a card at a store, at these prices in turn (the last repeats). */
+  HEAD_PRICES: [50, 75, 100] as readonly number[],
+  /** The deck can't go below this many cards by feeding, selling or Kindle (the starters' size). */
+  DECK_FLOOR: 18,
+  /** Store reroll: this, plus REROLL_STEP each time within one visit. */
+  REROLL_BASE: 20,
+  REROLL_STEP: 10,
+  /** The sale card's price multiplier. */
+  SALE_MULT: 0.5,
+  /** Enhancing offers this many choices. */
+  ENHANCE_CHOICES: 3,
   ENHANCE_BASE: 50,
   ENHANCE_PER_ACT: 25,
   /**
@@ -185,3 +199,12 @@ export const combatReward = (kind: 'combat' | 'trial' | 'elite' | 'boss', layer:
   const mult = kind === 'elite' ? ECON.ELITE_MULTIPLIER : kind === 'trial' ? ECON.TRIAL_MULTIPLIER : 1;
   return round5(base * mult);
 };
+
+/** Coins for skipping a card pick in this act. */
+export const skipCoins = (act: number): number => ECON.SKIP_COINS + ECON.SKIP_PER_ACT * (act - 1);
+
+/** What feeding the Head costs after it has eaten `fed` cards this run. */
+export const headPrice = (fed: number): number => ECON.HEAD_PRICES[Math.min(fed, ECON.HEAD_PRICES.length - 1)]!;
+
+/** What the next reroll costs after `rerolls` rerolls at this store. */
+export const rerollPrice = (rerolls: number): number => ECON.REROLL_BASE + ECON.REROLL_STEP * rerolls;

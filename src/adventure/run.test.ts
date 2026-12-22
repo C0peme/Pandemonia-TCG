@@ -3,10 +3,10 @@ import { buildRegistry } from '@cards/registry';
 import { starterCards, starterLeaders } from '@cards/data/starter';
 import {
   startRun, pickNode, resolveCombat, pickRelic, pickRewardCard, skipRewardCard, leaveNode,
-  buyCard, sellCard, applyEnhancement, enhanceAttune, restHeal, restCardOffer, restTakeCard, restKindle, claimUnlock, chooseEventOption, reachableNodeIds,
+  buyCard, sellCard, storeStock, applyEnhancement, enhanceAttune, restHeal, restCardOffer, restTakeCard, restKindle, claimUnlock, chooseEventOption, reachableNodeIds,
 } from '@adventure/run';
 import { parseRun, type MapNode, type RunState } from '@adventure/schema';
-import { rollStoreOffer, buyPrice, combatReward, attuneCost, restHealAmount, kindleHealAmount, ECON } from '@adventure/economy';
+import { combatReward, attuneCost, restHealAmount, kindleHealAmount, ECON } from '@adventure/economy';
 import { rollEnhanceOffer, canApply } from '@adventure/enhance';
 import { EVENTS, eventForNode } from '@adventure/data/events';
 import { SIGNATURE_UPGRADES } from '@adventure/hero';
@@ -116,20 +116,18 @@ describe('run reducer', () => {
     expect(leaveNode(skipped).phase).toEqual({ t: 'map' });
   });
 
-  it('store: buys once per slot, sells once per visit, never sells the last card', () => {
+  it('store: buys once per slot, sells once per visit, never sells below the floor', () => {
     let run = teleportTo(startRun('orsyric', 42), 'store');
     expect(run.phase.t).toBe('store');
     const nodeId = (run.phase as { nodeId: string }).nodeId;
-    const at = run.map.nodes[nodeId]!;
-    const leader = registry.leaders.get('orsyric')!;
-    const offer = rollStoreOffer(registry, at.seed, leader.element);
+    const stock = storeStock(run, registry, nodeId);
     // Pick the first slot the starting purse can actually afford. The offer is rolled from the
     // whole card pool, so WHICH slot is affordable shifts every time a card is added to the
     // game — hardcoding slot 0 made this test fail for an unrelated reason. The rule under test
     // is one-buy-per-slot; refusing an unaffordable card is correct behaviour, tested elsewhere.
-    const slot = offer.findIndex((id) => buyPrice(registry.cards.get(id)!, leader.element) <= run.coins);
+    const slot = stock.findIndex((s) => s.price <= run.coins);
     expect(slot).toBeGreaterThanOrEqual(0);
-    const price = buyPrice(registry.cards.get(offer[slot]!)!, leader.element);
+    const price = stock[slot]!.price;
 
     const deckBefore = run.deck.length;
     run = buyCard(run, registry, slot);
@@ -143,6 +141,10 @@ describe('run reducer', () => {
     expect(sold.coins).toBeGreaterThan(run.coins);
     // Only one sale per visit.
     expect(sellCard(sold, registry, sold.deck[0]!.uid)).toBe(sold);
+    // At the 18-card floor nothing can be sold.
+    expect(sold.deck.length).toBe(ECON.DECK_FLOOR);
+    const fresh = teleportTo(startRun('orsyric', 42), 'store');
+    expect(sellCard(fresh, registry, fresh.deck[0]!.uid)).toBe(fresh);
   });
 
   it('enhance: applies the rolled offer to an eligible card once, for coins', () => {
@@ -265,7 +267,9 @@ describe('run reducer', () => {
 
   it('rest site: kindle burns 2 cards for a bigger heal than plain Rest, one per visit', () => {
     const base = { ...startRun('orsyric', 42, registry), hp: 4, coins: 0 };
-    const run = teleportTo(base, 'rest');
+    // Kindle can't take the deck below the 18-card floor, so give it two spare cards.
+    const padded = { ...base, deck: [...base.deck, { uid: 'pad1', cardId: base.deck[0]!.cardId, enhancements: [] }, { uid: 'pad2', cardId: base.deck[0]!.cardId, enhancements: [] }] };
+    const run = teleportTo(padded, 'rest');
     const [c1, c2] = run.deck;
     const kindled = restKindle(run, c1!.uid, c2!.uid);
     expect(kindled.deck.length).toBe(run.deck.length - 2);
@@ -284,8 +288,8 @@ describe('run reducer', () => {
     expect(restKindle(full, full.deck[0]!.uid, full.deck[1]!.uid)).toBe(full);
     // Same card twice is rejected.
     expect(restKindle(run, run.deck[0]!.uid, run.deck[0]!.uid)).toBe(run);
-    // Deck too small to survive the burn (needs >= 3 owned, 1 must remain).
-    const thin = { ...run, deck: run.deck.slice(0, 2) };
+    // A deck at the 18-card floor can't burn.
+    const thin = { ...run, deck: run.deck.slice(0, ECON.DECK_FLOOR + 1) };
     expect(restKindle(thin, thin.deck[0]!.uid, thin.deck[1]!.uid)).toBe(thin);
   });
 

@@ -27,7 +27,7 @@ export function RestView({ run, nodeId, onDetail }: { run: RunState; nodeId: str
   const heal = restHealAmount(run.maxHp);
   const kindleHeal = kindleHealAmount(run.maxHp);
   const cardOffer = restCardOffer(registry, run, nodeId);
-  const canKindle = wounded && run.deck.length - ECON.KINDLE_BURN_COUNT >= 1;
+  const canKindle = wounded && run.deck.length - ECON.KINDLE_BURN_COUNT >= ECON.DECK_FLOOR;
 
   const toggleBurn = (uid: string): void => {
     setBurnSel((sel) => (sel.includes(uid) ? sel.filter((u) => u !== uid) : sel.length < ECON.KINDLE_BURN_COUNT ? [...sel, uid] : sel));
@@ -89,7 +89,7 @@ export function RestView({ run, nodeId, onDetail }: { run: RunState; nodeId: str
                 {!wounded
                   ? `You are unhurt at ${run.hp}/${run.maxHp} — Kindle would burn 2 cards for nothing.`
                   : !canKindle
-                    ? 'Not enough cards to spare — Kindle needs at least 3 in your deck.'
+                    ? `Not enough cards to spare. Kindle can't take your deck below ${ECON.DECK_FLOOR} cards.`
                     : `Pick 2 cards to burn for good — a bigger heal than plain Rest (+${kindleHeal} HP instead of +${heal} HP).`}
               </p>
               <div className="advpanel__grid">

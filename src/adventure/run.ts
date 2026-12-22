@@ -10,9 +10,9 @@ import type { MapNode, OwnedCard, RunState } from '@adventure/schema';
 import type { Element } from '@cards/schema';
 import { generateMap } from '@adventure/mapgen';
 import { ADVENTURE_STARTERS } from '@adventure/data/starters';
-import { powerPrice, buyPrice, sellPrice, rollStoreOffer, rollRewardCard, rollRewardChoices, combatReward, attuneCost, restHealAmount, kindleHealAmount, ECON } from '@adventure/economy';
+import { powerPrice, skipCoins, headPrice, rerollPrice, buyPrice, sellPrice, rollStoreOffer, rollRewardCard, rollRewardChoices, combatReward, attuneCost, restHealAmount, kindleHealAmount, ECON } from '@adventure/economy';
 import { RULES } from '@engine/constants';
-import { rollEnhanceOffer, canApply, applyEnhance } from '@adventure/enhance';
+import { rollEnhanceOffer, rollEnhanceOffers, canApply, applyEnhance, type EnhanceOffer } from '@adventure/enhance';
 import { aggregateMods, rollRelicChoices } from '@adventure/relics';
 import { MAX_POWERS, rollPowers } from '@adventure/data/powers';
 import { copyForNode } from '@adventure/data/copies';
@@ -48,6 +48,7 @@ export const startRun = (leaderId: string, seed: number, registry?: Registry): R
     copperPowers: [],
     eventsSeen: [],
     flags: [],
+    headEaten: 0,
     nextUid: deck.length,
     map: generateMap(seed >>> 0, 1),
     currentNodeId: null,
@@ -290,10 +291,11 @@ export const pickRewardCard = (run: RunState, cardId: string): RunState => {
   return next;
 };
 
-/** Decline the reward card (keep the deck lean); clears the card gate. */
+/** Decline the reward card (keep the deck lean); pays skipCoins and clears the card gate. */
 export const skipRewardCard = (run: RunState): RunState => {
   if (run.phase.t !== 'reward' || !run.phase.cardChoices) return run;
   const next = structuredClone(run);
+  next.coins += skipCoins(run.act);
   if (next.phase.t === 'reward') delete next.phase.cardChoices;
   return next;
 };
@@ -330,24 +332,87 @@ export const leaveNode = (run: RunState): RunState => {
 /** Aggregated economy mods for the current run. */
 const econMods = (run: RunState) => aggregateMods(run.relics);
 
+/** One store slot as it stands: the card, its price, and the sale or enhancement it carries. */
+export type StoreSlot = { cardId: string; price: number; sale?: boolean; enhancement?: EnhanceOffer };
+
+/**
+ * The store's stock right now. Each reroll draws a new stock from the place's seed, so
+ * reloading can't change it. One slot is on sale at half price, and another comes with
+ * an enhancement on it, priced at the card plus half the enhancement.
+ */
+export const storeStock = (run: RunState, registry: Registry, nodeId: string): StoreSlot[] => {
+  const at = node(run, nodeId);
+  const leader = registry.leaders.get(run.leaderId);
+  if (!at || !leader) return [];
+  const mods = econMods(run);
+  const seed = at.rerolls ? subSeed(at.seed, 'reroll', at.rerolls) : at.seed;
+  const ids = rollStoreOffer(registry, seed, leader.element, mods.extraStoreSlots);
+  const roll = makeRoller(subSeed(seed, 'deals'));
+  const saleIdx = ids.length ? roll.int(ids.length) : -1;
+  const slots: StoreSlot[] = ids.map((cardId, i) => {
+    const card = registry.cards.get(cardId)!;
+    const price = buyPrice(card, leader.element, mods);
+    return i === saleIdx ? { cardId, price: Math.max(ECON.PRICE_MIN, round5(price * ECON.SALE_MULT)), sale: true } : { cardId, price };
+  });
+  // The enhanced slot: the first other slot (from a seeded start) whose card can take the offer.
+  const offer = rollEnhanceOffer(subSeed(seed, 'pre'), run.act);
+  const start = ids.length ? roll.int(ids.length) : 0;
+  for (let k = 0; k < ids.length; k++) {
+    const i = (start + k) % ids.length;
+    const card = registry.cards.get(ids[i]!);
+    if (i === saleIdx || !card || !canApply(offer, card)) continue;
+    slots[i] = { ...slots[i]!, price: slots[i]!.price + round5(offer.price * econMods(run).enhanceDiscount / 2), enhancement: offer };
+    break;
+  }
+  return slots;
+};
+
+const round5 = (n: number): number => Math.round(n / 5) * 5;
+
 export const buyCard = (run: RunState, registry: Registry, offerIdx: number): RunState => {
   if (run.phase.t !== 'store') return run;
   const at = node(run, run.phase.nodeId);
-  const leader = registry.leaders.get(run.leaderId);
-  if (!at || !leader) return run;
+  if (!at) return run;
   if ((at.bought ?? []).includes(offerIdx)) return run;
-  const mods = econMods(run);
-  const offer = rollStoreOffer(registry, at.seed, leader.element, mods.extraStoreSlots);
-  const cardId = offer[offerIdx];
-  const card = cardId !== undefined ? registry.cards.get(cardId) : undefined;
-  if (!cardId || !card) return run;
-  const price = buyPrice(card, leader.element, mods);
+  const slot = storeStock(run, registry, at.id)[offerIdx];
+  if (!slot || run.coins < slot.price) return run;
+  const next = structuredClone(run);
+  next.coins -= slot.price;
+  const owned: OwnedCard = { uid: `u${next.nextUid++}`, cardId: slot.cardId, enhancements: [] };
+  next.deck.push(slot.enhancement ? applyEnhance(owned, slot.enhancement) : owned);
+  const bought = next.map.nodes[at.id]!;
+  bought.bought = [...(bought.bought ?? []), offerIdx];
+  return next;
+};
+
+/** Reroll the store's six slots for rerollPrice; slots bought from the old stock open again. */
+export const rerollStore = (run: RunState): RunState => {
+  if (run.phase.t !== 'store') return run;
+  const at = node(run, run.phase.nodeId);
+  if (!at) return run;
+  const price = rerollPrice(at.rerolls ?? 0);
   if (run.coins < price) return run;
   const next = structuredClone(run);
   next.coins -= price;
-  next.deck.push({ uid: `u${next.nextUid++}`, cardId, enhancements: [] });
-  const bought = next.map.nodes[at.id]!;
-  bought.bought = [...(bought.bought ?? []), offerIdx];
+  const n = next.map.nodes[at.id]!;
+  n.rerolls = (n.rerolls ?? 0) + 1;
+  delete n.bought;
+  return next;
+};
+
+/** Feed the Head: the Dragon Head eats one card, once a visit, never below DECK_FLOOR. */
+export const feedHead = (run: RunState, uid: string): RunState => {
+  if (run.phase.t !== 'store') return run;
+  const at = node(run, run.phase.nodeId);
+  if (!at || at.headFed || run.deck.length <= ECON.DECK_FLOOR) return run;
+  if (!run.deck.some((c) => c.uid === uid)) return run;
+  const price = headPrice(run.headEaten);
+  if (run.coins < price) return run;
+  const next = structuredClone(run);
+  next.coins -= price;
+  next.deck = next.deck.filter((c) => c.uid !== uid);
+  next.headEaten += 1;
+  next.map.nodes[at.id]!.headFed = true;
   return next;
 };
 
@@ -356,7 +421,7 @@ export const sellCard = (run: RunState, registry: Registry, uid: string): RunSta
   const at = node(run, run.phase.nodeId);
   const leader = registry.leaders.get(run.leaderId);
   if (!at || !leader || at.soldThisVisit) return run;
-  if (run.deck.length <= 1) return run; // never sell the last card
+  if (run.deck.length <= ECON.DECK_FLOOR) return run; // never sell below the starter's size
   const owned = run.deck.find((c) => c.uid === uid);
   const card = owned ? registry.cards.get(owned.cardId) : undefined;
   if (!owned || !card) return run;
@@ -368,14 +433,21 @@ export const sellCard = (run: RunState, registry: Registry, uid: string): RunSta
 };
 
 /** Enhance node, option A: buff one owned card with the node's rolled offer. */
-export const applyEnhancement = (run: RunState, registry: Registry, uid: string): RunState => {
+/** The enhance place's three choices, fixed by its seed. */
+export const enhanceOffers = (run: RunState, nodeId: string): EnhanceOffer[] => {
+  const at = node(run, nodeId);
+  return at ? rollEnhanceOffers(at.seed, run.act, ECON.ENHANCE_CHOICES) : [];
+};
+
+export const applyEnhancement = (run: RunState, registry: Registry, uid: string, choice = 0): RunState => {
   if (run.phase.t !== 'enhance') return run;
   const at = node(run, run.phase.nodeId);
   if (!at || at.enhanceUsed) return run;
   const owned = run.deck.find((c) => c.uid === uid);
   const card = owned ? registry.cards.get(owned.cardId) : undefined;
   if (!owned || !card) return run;
-  const offer = rollEnhanceOffer(at.seed, run.act);
+  const offer = rollEnhanceOffers(at.seed, run.act, ECON.ENHANCE_CHOICES)[choice];
+  if (!offer) return run;
   const price = Math.round(offer.price * econMods(run).enhanceDiscount);
   if (!canApply(offer, card) || run.coins < price) return run;
   const next = structuredClone(run);
@@ -502,7 +574,7 @@ export const restKindle = (run: RunState, uid1: string, uid2: string): RunState 
   // Full HP would waste the two cards for zero benefit — reject, same as restHeal.
   if (!at || at.restUsed || run.hp >= run.maxHp) return run;
   if (uid1 === uid2) return run;
-  if (run.deck.length - ECON.KINDLE_BURN_COUNT < 1) return run;
+  if (run.deck.length - ECON.KINDLE_BURN_COUNT < ECON.DECK_FLOOR) return run;
   if (!run.deck.some((c) => c.uid === uid1) || !run.deck.some((c) => c.uid === uid2)) return run;
   const next = structuredClone(run);
   next.deck = next.deck.filter((c) => c.uid !== uid1 && c.uid !== uid2);

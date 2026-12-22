@@ -59,7 +59,9 @@ export const skipRewardCard = (): void => { if (run) commit(reducer.skipRewardCa
 export const leaveNode = (): void => { if (run) commit(reducer.leaveNode(run)); };
 export const buyCard = (registry: Registry, offerIdx: number): void => { if (run) commit(reducer.buyCard(run, registry, offerIdx)); };
 export const sellCard = (registry: Registry, uid: string): void => { if (run) commit(reducer.sellCard(run, registry, uid)); };
-export const applyEnhancement = (registry: Registry, uid: string): void => { if (run) commit(reducer.applyEnhancement(run, registry, uid)); };
+export const applyEnhancement = (registry: Registry, uid: string, choice = 0): void => { if (run) commit(reducer.applyEnhancement(run, registry, uid, choice)); };
+export const rerollStore = (): void => { if (run) commit(reducer.rerollStore(run)); };
+export const feedHead = (uid: string): void => { if (run) commit(reducer.feedHead(run, uid)); };
 export const enhanceAttune = (element: import('@cards/schema').Element): void => { if (run) commit(reducer.enhanceAttune(run, element)); };
 export const restHeal = (): void => { if (run) commit(reducer.restHeal(run)); };
 export const restTakeCard = (registry: Registry, cardId: string): void => { if (run) commit(reducer.restTakeCard(run, registry, cardId)); };

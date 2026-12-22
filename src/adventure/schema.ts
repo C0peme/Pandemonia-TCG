@@ -103,6 +103,10 @@ export const mapNodeSchema = z
     /** A fight an event started here: it pays like a Trial, and/or faces this forest copy. */
     eventFight: z.enum(['trial']).optional(),
     copyId: z.string().optional(),
+    /** Store nodes: rerolls bought this visit. */
+    rerolls: z.number().int().min(0).optional(),
+    /** Store nodes: the Dragon Head has eaten here this visit. */
+    headFed: z.boolean().optional(),
   })
   .strict();
 export type MapNode = z.infer<typeof mapNodeSchema>;
@@ -216,6 +220,8 @@ export const runStateSchema = z
     eventsSeen: z.array(z.string()).default([]),
     /** Marks events left for later places (RunFlag in data/events.ts). */
     flags: z.array(z.string()).default([]),
+    /** Cards the Dragon Head has eaten this run (sets Feed the Head's price). */
+    headEaten: z.number().int().min(0).default(0),
     /** Monotonic counter for OwnedCard uids. */
     nextUid: z.number().int().min(0),
     map: runMapSchema,

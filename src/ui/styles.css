@@ -1798,6 +1798,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .advshop__slot--sold { opacity: 0.5; }
 .advshop__slot--selected { outline: 2px solid var(--accent); border-radius: 8px; }
 .advshop__buy { border: 1px solid var(--line); border-radius: 8px; background: #262935; color: var(--text); padding: 4px 8px; cursor: pointer; }
+.advshop__tag { align-self: flex-start; font-size: 0.75em; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 1px 6px; }
 .advshop__buy:disabled { opacity: 0.5; cursor: default; }
 .advshop__buy:not(:disabled):hover { border-color: var(--accent); }
 .advenh__offer { display: flex; align-items: baseline; gap: 14px; background: #262935; border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
