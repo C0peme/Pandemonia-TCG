@@ -31,6 +31,11 @@ export interface Boss {
   /** Transform the enemy leader's hero power for this fight only. Must return a new
    *  object — never mutate the input (see runRegistry.ts's clone-safety contract). */
   heroPowerOverride?: (hp: HeroPower) => HeroPower;
+  /**
+   * The boss's own bank for this fight (the Manna system's version of a boss power): a
+   * capacity change (negative = its burst comes sooner) and Manna stored at the start.
+   */
+  bank?: { capacity?: number; startBank?: number };
 }
 
 /**
@@ -76,9 +81,9 @@ export const BOSSES: Boss[] = [
   },
   {
     id: 'ringleader-executioner', name: "King's Personal Executioner", icon: '🐍',
-    gimmick: 'Shifting Sands covers both Ground lanes, and Modification also relocates the leader-unit through the portal.',
+    gimmick: 'Shifting Sands covers both Ground lanes, and his bank starts the fight with 3 stored, so House Edge works from turn 1.',
     leaderId: 'ringleader', twistId: 'boss-serpents-loop', bonusHp: 4,
-    heroPowerOverride: (hp) => ({ ...hp, effects: [...hp.effects, { kind: 'move', target: 'leaderUnit' }] }),
+    bank: { startBank: 3 },
   },
   {
     id: 'false-hydra', name: 'Ignorance is Bliss', icon: '🎭',
@@ -87,15 +92,15 @@ export const BOSSES: Boss[] = [
   },
   {
     id: 'cleath-architect', name: 'The Architect and the Builder', icon: '⛰',
-    gimmick: 'Bunker covers both Ground lanes, and Fortify now forges +1 attack alongside the HP.',
+    gimmick: 'Bunker covers both Ground lanes, and his bank starts the fight with 3 stored, so Grindstone gives its first step at once.',
     leaderId: 'cleath', twistId: 'boss-forge-bound', bonusHp: 6,
-    heroPowerOverride: (hp) => ({ ...hp, effects: hp.effects.map((e) => (e.kind === 'buff' ? { ...e, stat: { attack: 1, ...e.stat } } : e)) }),
+    bank: { startBank: 3 },
   },
   {
     id: 'autopus-overflow', name: 'Integer Overflow', icon: '🐙',
-    gimmick: 'The Shallows fill the Water lane — every unit there gains Aquatic. Fallback Code now summons a Techtacle.',
+    gimmick: 'The Shallows fill the Water lane — every unit there gains Aquatic. His bank holds 1 less, so Techtacles come sooner.',
     leaderId: 'autopus', twistId: 'open-shallows', bonusHp: 4,
-    heroPowerOverride: (hp) => ({ ...hp, effects: hp.effects.map((e) => (e.kind === 'summon' ? { ...e, cardId: 'critter-elite' } : e)) }),
+    bank: { capacity: -1 },
   },
   {
     id: 'eksana-nice', name: 'Leader of NICE', icon: '🗡',

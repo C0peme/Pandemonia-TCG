@@ -5,13 +5,14 @@ import type { RunState } from '@adventure/schema';
 import { rollEnhanceOffer, canApply } from '@adventure/enhance';
 import { ownedCardDef } from '@adventure/runRegistry';
 import { attuneCost } from '@adventure/economy';
+import { MAX_DEEPEN } from '@adventure/hero';
 import { aggregateMods } from '@adventure/relics';
 import type { Element } from '@engine/constants';
 import * as adv from '@adventure/store';
 
 type Choice = 'buff' | 'attune';
 
-/** Enhance node: buff one owned card, OR attune (+1 element cap) instead. One purchase per visit. */
+/** Enhance node: buff one owned card, OR Deepen (+1 bank capacity, at most twice a run) instead. One purchase per visit. */
 export function EnhanceView({ run, nodeId, onDetail }: { run: RunState; nodeId: string; onDetail: (d: Detail) => void }) {
   const { registry } = useContent();
   const [choice, setChoice] = useState<Choice>('buff');
@@ -21,7 +22,9 @@ export function EnhanceView({ run, nodeId, onDetail }: { run: RunState; nodeId: 
   const used = node.enhanceUsed === true;
   const discount = aggregateMods(run.relics).enhanceDiscount;
   const buffPrice = Math.round(offer.price * discount);
-  const aCost = Math.round(attuneCost(run.heroUpgrades.filter((u) => u.kind === 'attune').length) * discount);
+  const deepened = run.heroUpgrades.filter((u) => u.kind === 'attune').length;
+  const canDeepen = deepened < MAX_DEEPEN;
+  const aCost = Math.round(attuneCost(deepened) * discount);
 
   return (
     <div className="advpanel">
@@ -34,9 +37,11 @@ export function EnhanceView({ run, nodeId, onDetail }: { run: RunState; nodeId: 
             <button className={choice === 'buff' ? 'advrest__tab advrest__tab--on' : 'advrest__tab'} onClick={() => setChoice('buff')}>
               ✧ {offer.label} · ⊙ {buffPrice}
             </button>
-            <button className={choice === 'attune' ? 'advrest__tab advrest__tab--on' : 'advrest__tab'} onClick={() => setChoice('attune')}>
-              ↯ Attune · ⊙ {aCost}
-            </button>
+            {canDeepen && (
+              <button className={choice === 'attune' ? 'advrest__tab advrest__tab--on' : 'advrest__tab'} onClick={() => setChoice('attune')}>
+                ↯ Deepen · ⊙ {aCost}
+              </button>
+            )}
           </div>
 
           {choice === 'buff' ? (
@@ -70,7 +75,7 @@ export function EnhanceView({ run, nodeId, onDetail }: { run: RunState; nodeId: 
           ) : (
             <>
               <p className="muted">
-                Permanently raise your bank's capacity by 1.
+                Permanently raise your bank's capacity by 1 (at most twice a run).
                 {run.coins < aCost && ' — you cannot afford this.'}
               </p>
               <div className="advpanel__grid">
@@ -83,11 +88,11 @@ export function EnhanceView({ run, nodeId, onDetail }: { run: RunState; nodeId: 
                     <div className="advshop__slot">
                       <div className="advtrain__opt">
                         <span className="advtrain__icon">⛁</span>
-                        <span className="advtrain__label">Attune</span>
+                        <span className="advtrain__label">Deepen</span>
                         <span className="advtrain__desc muted">Bank capacity {cap} → {cap + 1}.</span>
                       </div>
                       <button className="advshop__buy" disabled={run.coins < aCost} onClick={() => adv.enhanceAttune(el)}>
-                        Attune · ⊙ {aCost}
+                        Deepen · ⊙ {aCost}
                       </button>
                     </div>
                   );

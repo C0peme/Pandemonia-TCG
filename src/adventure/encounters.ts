@@ -276,6 +276,12 @@ export const buildFight = (base: Registry, run: RunState, nodeId: string, fightS
     const opener = initial.players[initial.active];
     opener.energy = Math.max(opener.energy, enc.boss.energyOverride);
   }
+  // The boss's own bank (Ring Leader, Cleath and Autopus): applied to the enemy seat.
+  if (enc.boss?.bank) {
+    const foe = initial.players[1];
+    foe.bankCap = Math.max(1, foe.bankCap + (enc.boss.bank.capacity ?? 0));
+    if (enc.boss.bank.startBank) foe.bank = Math.min(foe.bankCap, foe.bank + enc.boss.bank.startBank);
+  }
   if (enc.boss?.curse?.playerMillPerTurn) {
     initial.players[0].turnCardMod = { ...initial.players[0].turnCardMod, millSelf: enc.boss.curse.playerMillPerTurn };
   }

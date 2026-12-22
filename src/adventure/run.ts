@@ -14,7 +14,7 @@ import { buyPrice, sellPrice, rollStoreOffer, rollRewardCard, rollRewardChoices,
 import { RULES } from '@engine/constants';
 import { rollEnhanceOffer, canApply, applyEnhance } from '@adventure/enhance';
 import { aggregateMods, rollRelicChoices } from '@adventure/relics';
-import { LEADER_UPGRADES, SIGNATURE_UPGRADES, hasUnique, uniqueOffered } from '@adventure/hero';
+import { LEADER_UPGRADES, MAX_DEEPEN, SIGNATURE_UPGRADES, hasUnique, uniqueOffered } from '@adventure/hero';
 import { relicById } from '@adventure/data/relics';
 import { eventForNode } from '@adventure/data/events';
 import { COPPER_MECH_HP } from '@adventure/data/copperMech';
@@ -325,7 +325,9 @@ export const enhanceAttune = (run: RunState, element: Element): RunState => {
   if (run.phase.t !== 'enhance') return run;
   const at = node(run, run.phase.nodeId);
   if (!at || at.enhanceUsed) return run;
-  const cost = Math.round(attuneCost(run.heroUpgrades.filter((u) => u.kind === 'attune').length) * econMods(run).enhanceDiscount);
+  const owned = run.heroUpgrades.filter((u) => u.kind === 'attune').length;
+  if (owned >= MAX_DEEPEN) return run; // Deepen: +1 bank capacity, at most twice a run
+  const cost = Math.round(attuneCost(owned) * econMods(run).enhanceDiscount);
   if (run.coins < cost) return run;
   const next = structuredClone(run);
   next.coins -= cost;
