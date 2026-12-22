@@ -14,6 +14,7 @@ import type { Card, Leader, StatMod } from '@cards/schema';
 export type HeroPower = NonNullable<Leader['heroPower']>;
 import type { Registry } from '@cards/registry';
 import type { OwnedCard, HeroUpgrade } from '@adventure/schema';
+import { copyCards, copyForLeaderId, copyLeader } from '@adventure/data/copies';
 import { flattenTwist, type TrialTwist } from '@adventure/trials';
 import { applyHeroUpgrades, applySignatureUpgrade } from '@adventure/hero';
 
@@ -74,11 +75,14 @@ export interface RunRegistryOpts {
    * `enemyLeaderId`/`enemyLeaderHp` path above, which re-HPs an EXISTING leader.
    */
   extraLeaders?: Leader[];
+  /** Extra card defs for this fight only (a forest copy's own versions of its cards). */
+  extraCards?: Card[];
 }
 
 export const buildRunRegistry = (base: Registry, opts: RunRegistryOpts): Registry => {
   const cards = new Map(base.cards);
   const leaders = new Map(base.leaders);
+  for (const card of opts.extraCards ?? []) cards.set(card.id, card);
 
   // Trial rewrites run first so the player's enhanced defs (cloned below from the
   // defs in `cards`) inherit the twist too. `composite` twists are flattened so each
@@ -122,6 +126,12 @@ export const buildRunRegistry = (base: Registry, opts: RunRegistryOpts): Registr
   // leader keeps its full HP. Built from the UNMODIFIED def before the player
   // hero-power override below, so an enemy on the same archetype never inherits it.
   if (opts.enemyLeaderId !== undefined && opts.enemyLeaderHp !== undefined) {
+    // A forest copy is not an authored leader: seat its leader and its own card defs.
+    const copy = copyForLeaderId(opts.enemyLeaderId);
+    if (copy && !leaders.has(opts.enemyLeaderId)) {
+      leaders.set(opts.enemyLeaderId, copyLeader(copy));
+      for (const card of copyCards(base, copy)) cards.set(card.id, card);
+    }
     const enemy = leaders.get(opts.enemyLeaderId);
     if (!enemy) throw new Error(`Unknown enemy leader: ${opts.enemyLeaderId}`);
     const clone: Leader = { ...enemy, id: ENEMY_LEADER_ID, hp: opts.enemyLeaderHp };

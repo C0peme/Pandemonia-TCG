@@ -15,6 +15,7 @@ import { RULES } from '@engine/constants';
 import { rollEnhanceOffer, canApply, applyEnhance } from '@adventure/enhance';
 import { aggregateMods, rollRelicChoices } from '@adventure/relics';
 import { MAX_POWERS, rollPowers } from '@adventure/data/powers';
+import { copyForNode } from '@adventure/data/copies';
 import { LEADER_UPGRADES, MAX_DEEPEN, SIGNATURE_UPGRADES, hasUnique, uniqueOffered } from '@adventure/hero';
 import { relicById } from '@adventure/data/relics';
 import { eventForNode } from '@adventure/data/events';
@@ -144,7 +145,7 @@ export const resolveCombat = (run: RunState, registry: Registry, won: boolean, p
   if (playerHp !== undefined && Number.isFinite(playerHp)) {
     next.hp = Math.max(1, Math.min(next.maxHp, Math.floor(playerHp)));
   }
-  const coins = combatReward(rewardKind(at.kind), at.layer, run.act);
+  const coins = combatReward(rewardKind(at.kind), at.layer, run.act) * (copyForNode(at, run.act)?.coinMultiplier ?? 1);
   // Card pick: Elites offer a wider 5-card choice; Trials offer NONE (their reward is
   // the 2x coins + a relic); everything else the usual 3.
   const cardCount = at.kind === 'elite' ? ELITE_CARD_CHOICES : DEFAULT_CARD_CHOICES;

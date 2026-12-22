@@ -22,6 +22,7 @@ import { combatReward } from '@adventure/economy';
 import { advCardId, ENEMY_LEADER_ID } from '@adventure/runRegistry';
 import { applyTrialToState, trialById, TRIAL_TWISTS, type TrialTwist } from '@adventure/trials';
 import { bossForAct, type Boss } from '@adventure/data/bosses';
+import { copyDeck, copyDeckIds, copyForNode, type ForestCopy } from '@adventure/data/copies';
 import { copperMechDeck, copperMechRaidPools, COPPER_MECH_RAID_COUNT } from '@adventure/data/copperMech';
 
 export interface Encounter {
@@ -32,6 +33,8 @@ export interface Encounter {
   twist?: TrialTwist;
   /** Present on boss nodes — the named boss being fought. */
   boss?: Boss;
+  /** Present on plain fights — the forest copy being fought. */
+  copy?: ForestCopy;
 }
 
 /**
@@ -110,6 +113,9 @@ export const rollEncounter = (base: Registry, node: MapNode, act: number, enemyH
   } else {
     archetype = roll.pick(starterDecks);
   }
+  // A plain fight faces a forest copy instead of a trimmed leader deck.
+  const copy = boss ? undefined : copyForNode(node, act);
+  if (copy) archetype = copyDeck(copy);
   const size = node.kind === 'boss' ? RULES.DECK_SIZE : encounterDeckSize(node.kind, node.layer, act);
 
   let enemyDeck: Deck = archetype;
@@ -148,12 +154,13 @@ export const rollEncounter = (base: Registry, node: MapNode, act: number, enemyH
         : undefined;
 
   return {
-    enemyDeck,
+    enemyDeck: copy ? copyDeckIds(copy, enemyDeck) : enemyDeck,
     enemyLeaderId: archetype.leaderId,
     enemyHp,
-    coinReward: combatReward(rewardKind(node.kind), node.layer, act),
+    coinReward: combatReward(rewardKind(node.kind), node.layer, act) * (copy?.coinMultiplier ?? 1),
     ...(twist ? { twist } : {}),
     ...(boss ? { boss } : {}),
+    ...(copy ? { copy } : {}),
   };
 };
 

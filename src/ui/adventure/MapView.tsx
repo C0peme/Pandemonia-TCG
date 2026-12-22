@@ -2,6 +2,7 @@ import type { NodeKind, RunState } from '@adventure/schema';
 import { reachableNodeIds } from '@adventure/run';
 import { trialById } from '@adventure/trials';
 import { powerById } from '@adventure/data/powers';
+import { copyForNode } from '@adventure/data/copies';
 import { bossForAct } from '@adventure/data/bosses';
 import { COPPER_MECH_HP, COPPER_MECH_ICON, COPPER_MECH_NAME } from '@adventure/data/copperMech';
 import * as adv from '@adventure/store';
@@ -68,7 +69,7 @@ export function MapView({ run }: { run: RunState }) {
           const boss = n.kind === 'boss' ? bossForAct(n.seed, run.act) : undefined;
           const tip = boss
             ? `${boss.name} — ${boss.gimmick}`
-            : `${KIND_LABEL[n.kind]}${twist ? ` — ${twist.name}: ${twist.blurb}` : ''}`;
+            : `${copyForNode(n, run.act)?.name ?? KIND_LABEL[n.kind]}${twist ? ` — ${twist.name}: ${twist.blurb}` : ''}${copyForNode(n, run.act) ? ` — ${copyForNode(n, run.act)!.ruleText}` : ''}`;
           const ichor = n.infection?.map((id) => powerById(id)?.name ?? id) ?? [];
           const fullTip = ichor.length ? `${tip} — infected with Black Ichor: ${ichor.join(', ')}` : tip;
           const cls = [

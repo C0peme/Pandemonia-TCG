@@ -6,6 +6,7 @@ import { ELEMENT_SYMBOL } from '@ui/ElementRune';
 import type { RunState } from '@adventure/schema';
 import { buildFight } from '@adventure/encounters';
 import * as adv from '@adventure/store';
+import { powerById } from '@adventure/data/powers';
 
 /**
  * One Adventure fight, embedding the regular board. MUST be mounted with a
@@ -29,7 +30,7 @@ export function CombatView({ run, nodeId, fightSeed, onDetail }: {
     [],
   );
   const g = useGame({ registry, initialState: initial, fixedPov: 0, aiSides: { 0: false, 1: true } });
-  const enemyLeader = base.leaders.get(enc.enemyLeaderId);
+  const enemyLeader = registry.leaders.get(enc.enemyLeaderId) ?? base.leaders.get(enc.enemyLeaderId);
   const node = run.map.nodes[nodeId];
 
   return (
@@ -50,6 +51,13 @@ export function CombatView({ run, nodeId, fightSeed, onDetail }: {
           <span className="advcombat__twist" title={enc.boss.gimmick}>↯ {enc.boss.gimmick}</span>
         ) : enc.twist ? (
           <span className="advcombat__twist" title={enc.twist.blurb}>↯ {enc.twist.name}: {enc.twist.blurb}</span>
+        ) : enc.copy ? (
+          <span className="advcombat__twist" title={enc.copy.blurb}>↯ {enc.copy.ruleText}</span>
+        ) : null}
+        {node?.infection?.length ? (
+          <span className="advcombat__twist" title="Rogue Black Ichor leaked into this enemy.">
+            ⬣ Infected: {node.infection.map((id) => powerById(id)?.name ?? id).join(', ')}
+          </span>
         ) : null}
         <span className="advhud__spacer" />
         <span className="advhud__stat" title="Your run HP carries over to the next fight.">
@@ -59,7 +67,7 @@ export function CombatView({ run, nodeId, fightSeed, onDetail }: {
         <button
           className="advhud__abandon"
           onClick={() => {
-            if (window.confirm('Concede this fight? Losing ends the run.')) adv.resolveCombat(registry, false);
+            if (window.confirm(run.powers.length ? 'Concede this fight? Copper Mech will take back your newest power.' : 'Concede this fight? Losing ends the run.')) adv.resolveCombat(registry, false);
           }}
         >
           ⚐ Concede
