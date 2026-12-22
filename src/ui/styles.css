@@ -2220,3 +2220,4 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .bankmeter__rules li { margin: 1px 0; }
 .bankmeter__save { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text); cursor: pointer; }
 .card__pip--generic { font-size: 14px; color: #b48cff; }
+.advmap__overgrown { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }

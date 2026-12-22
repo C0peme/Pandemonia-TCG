@@ -18,7 +18,7 @@ import { MAX_POWERS, rollPowers } from '@adventure/data/powers';
 import { copyForNode } from '@adventure/data/copies';
 import { LEADER_UPGRADES, MAX_DEEPEN, SIGNATURE_UPGRADES, hasUnique, uniqueOffered } from '@adventure/hero';
 import { relicById } from '@adventure/data/relics';
-import { eventForNode } from '@adventure/data/events';
+import { eventById, eventForNode, eventStep, type EventChoice, type EventEffect } from '@adventure/data/events';
 import { COPPER_MECH_HP } from '@adventure/data/copperMech';
 import { makeRoller, subSeed } from '@adventure/seed';
 
@@ -46,6 +46,8 @@ export const startRun = (leaderId: string, seed: number, registry?: Registry): R
     adventureWon: false,
     powers: [],
     copperPowers: [],
+    eventsSeen: [],
+    flags: [],
     nextUid: deck.length,
     map: generateMap(seed >>> 0, 1),
     currentNodeId: null,
@@ -56,10 +58,13 @@ export const startRun = (leaderId: string, seed: number, registry?: Registry): R
 const node = (run: RunState, id: string): MapNode | undefined => run.map.nodes[id];
 
 /** Reward category for a fought node. */
-const rewardKind = (kind: MapNode['kind']): 'combat' | 'trial' | 'elite' | 'boss' =>
-  kind === 'boss' || kind === 'trial' || kind === 'elite' ? kind : 'combat';
+const rewardKind = (kind: MapNode['kind'], eventFight?: MapNode['eventFight']): 'combat' | 'trial' | 'elite' | 'boss' =>
+  eventFight === 'trial' ? 'trial' : kind === 'boss' || kind === 'trial' || kind === 'elite' ? kind : 'combat';
 
 /** Card-reward pick counts: Elites offer a wider choice than everything else. */
+/** Extra coins the next elite pays once Noctua's raven has been chased off. */
+const RAVEN_BONUS = 30;
+
 const DEFAULT_CARD_CHOICES = 3;
 const ELITE_CARD_CHOICES = 5;
 
@@ -67,15 +72,36 @@ const ELITE_CARD_CHOICES = 5;
 export const reachableNodeIds = (run: RunState): string[] => {
   if (run.phase.t !== 'map') return [];
   if (run.currentNodeId === null) return run.map.layers[0] ?? [];
-  return node(run, run.currentNodeId)?.next ?? [];
+  const here = node(run, run.currentNodeId);
+  // Cut through (the rotting grove): one move may reach any place in the next row.
+  if (here && run.flags.includes('cut-through')) return run.map.layers[here.layer + 1] ?? here.next;
+  return here?.next ?? [];
 };
 
-export const pickNode = (run: RunState, id: string): RunState => {
-  if (!reachableNodeIds(run).includes(id)) return run;
+/** Places an overgrown path reaches from here (they cost health or coins to cut through). */
+export const overgrownNodeIds = (run: RunState): string[] => {
+  if (run.phase.t !== 'map' || run.currentNodeId === null) return [];
+  const reach = new Set(reachableNodeIds(run));
+  return (node(run, run.currentNodeId)?.overgrown ?? []).filter((id) => !reach.has(id));
+};
+
+/**
+ * Move to a place. An ordinary path is free; an overgrown one needs `pay`: 'hp' (lose
+ * OVERGROWN_HP, never to 0) or 'coins' (OVERGROWN_COINS).
+ */
+export const pickNode = (run: RunState, id: string, pay?: 'hp' | 'coins'): RunState => {
+  const overgrown = overgrownNodeIds(run).includes(id);
+  if (!overgrown && !reachableNodeIds(run).includes(id)) return run;
+  if (overgrown && pay === 'hp' && run.hp <= ECON.OVERGROWN_HP) return run;
+  if (overgrown && pay === 'coins' && run.coins < ECON.OVERGROWN_COINS) return run;
+  if (overgrown && !pay) return run;
   const target = node(run, id);
   if (!target) return run;
   const next = structuredClone(run);
+  if (overgrown && pay === 'hp') next.hp -= ECON.OVERGROWN_HP;
+  if (overgrown && pay === 'coins') next.coins -= ECON.OVERGROWN_COINS;
   next.currentNodeId = id;
+  next.flags = next.flags.filter((f) => f !== 'cut-through');
   switch (target.kind) {
     case 'combat':
     case 'trial':
@@ -92,9 +118,14 @@ export const pickNode = (run: RunState, id: string): RunState => {
     case 'rest':
       next.phase = { t: 'rest', nodeId: id };
       break;
-    case 'event':
+    case 'event': {
+      // Draw the event now, from those not yet met this run, and keep it on the node.
+      const ev = eventForNode(target.seed, run.eventsSeen);
+      next.map.nodes[id]!.eventId = ev.id;
+      next.eventsSeen.push(ev.id);
       next.phase = { t: 'event', nodeId: id };
       break;
+    }
   }
   return next;
 };
@@ -145,18 +176,26 @@ export const resolveCombat = (run: RunState, registry: Registry, won: boolean, p
   if (playerHp !== undefined && Number.isFinite(playerHp)) {
     next.hp = Math.max(1, Math.min(next.maxHp, Math.floor(playerHp)));
   }
-  const coins = combatReward(rewardKind(at.kind), at.layer, run.act) * (copyForNode(at, run.act)?.coinMultiplier ?? 1);
+  let coins = combatReward(rewardKind(at.kind, at.eventFight), at.layer, run.act) * (copyForNode(at, run.act)?.coinMultiplier ?? 1);
+  // Noctua's raven was chased off: the next elite pays 30 more.
+  if (at.kind === 'elite' && next.flags.includes('raven-chased')) {
+    coins += RAVEN_BONUS;
+    next.flags = next.flags.filter((f) => f !== 'raven-chased');
+  }
+  // The steam works' warmth lasts one fight.
+  next.flags = next.flags.filter((f) => f !== 'steam-warmed');
   // Card pick: Elites offer a wider 5-card choice; Trials offer NONE (their reward is
   // the 2x coins + a relic); everything else the usual 3.
   const cardCount = at.kind === 'elite' ? ELITE_CARD_CHOICES : DEFAULT_CARD_CHOICES;
-  const cardChoices = at.kind === 'trial' ? [] : rollRewardChoices(registry, at.seed, leader.element, cardCount);
+  const asTrial = at.kind === 'trial' || at.eventFight === 'trial';
+  const cardChoices = asTrial ? [] : rollRewardChoices(registry, at.seed, leader.element, cardCount);
   next.map.nodes[nodeId]!.visited = true;
   next.coins += coins;
   // Trial and boss wins offer a relic choice, gating Continue until picked. Elites do
   // NOT — their reward is the coin bump + the wider 5-card pick + the bigger fight. Act
   // 3+ bosses roll from the SAME 'rare'/'boss' bands the act 1/2 boss reward draws from.
   const relicChoices =
-    at.kind === 'trial'
+    asTrial
       ? rollRelicChoices(subSeed(run.seed, run.act, 'relic', nodeId), ['common', 'rare'], next.relics)
       : at.kind === 'boss'
         ? rollRelicChoices(subSeed(run.seed, run.act, 'relic', nodeId), ['rare', 'boss'], next.relics)
@@ -424,7 +463,10 @@ export const restHeal = (run: RunState): RunState => {
   const at = node(run, run.phase.nodeId);
   if (!at || at.restUsed || run.hp >= run.maxHp) return run;
   const next = structuredClone(run);
-  next.hp = Math.min(next.maxHp, next.hp + restHealAmount(next.maxHp));
+  // The lantern-bearer you helped lights this rest: it heals you fully, once.
+  const full = next.flags.includes('lantern-bearer');
+  next.hp = full ? next.maxHp : Math.min(next.maxHp, next.hp + restHealAmount(next.maxHp));
+  if (full) next.flags = next.flags.filter((f) => f !== 'lantern-bearer');
   next.map.nodes[at.id]!.restUsed = true;
   return next;
 };
@@ -515,63 +557,177 @@ export const leaveCopperMech = (run: RunState): RunState => {
 
 // --- Events --------------------------------------------------------------------
 
+/** The event drawn at an event node (kept on the node; the seed pick is a fallback). */
+export const eventAt = (run: RunState, nodeId: string) => {
+  const at = node(run, nodeId);
+  if (!at) return undefined;
+  return (at.eventId ? eventById(at.eventId) : undefined) ?? eventForNode(at.seed, run.eventsSeen);
+};
+
+/** Is this choice open right now (coins, deck size, an enhanced card)? */
+export const eventChoiceOpen = (run: RunState, choice: EventChoice): boolean => {
+  if (choice.cost !== undefined && run.coins < choice.cost) return false;
+  if (choice.requiresDeck !== undefined && run.deck.length < choice.requiresDeck) return false;
+  if (choice.requiresEnhanced && !run.deck.some((c) => c.enhancements.length > 0)) return false;
+  return true;
+};
+
+/**
+ * Take choice `idx` on the event's current step. A choice with a second step opens it; any
+ * other resolves: its effects (or its chance, rolled from the run seed) are applied, and the
+ * result line is kept on the node until the player leaves. A fight or a shop moves the run
+ * there instead.
+ */
 export const chooseEventOption = (run: RunState, registry: Registry, idx: number): RunState => {
   if (run.phase.t !== 'event') return run;
   const at = node(run, run.phase.nodeId);
-  if (!at || at.eventChoice !== undefined) return run;
-  const event = eventForNode(at.seed);
-  const choice = event.choices[idx];
-  if (!choice) return run;
-  if (choice.cost !== undefined && run.coins < choice.cost) return run;
-  if (choice.requiresDeck !== undefined && run.deck.length < choice.requiresDeck) return run;
-  // Structural floor for the sacrifice trade (2 burned + 1 buffed), independent of
-  // whatever `requiresDeck` the choice happens to declare. Rejecting the transition
-  // outright is what keeps it from silently consuming the visit for no effect.
-  if (choice.outcome.kind === 'sacrificeEnhance' && run.deck.length < 3) return run;
+  const event = eventAt(run, run.phase.nodeId);
+  if (!at || !event || at.eventResult !== undefined) return run;
+  const path = at.eventPath ?? [];
+  const choice = eventStep(event, path).choices[idx];
+  if (!choice || !eventChoiceOpen(run, choice)) return run;
 
   const next = structuredClone(run);
+  const here = next.map.nodes[at.id]!;
   if (choice.cost) next.coins = Math.max(0, next.coins - choice.cost);
+  here.eventPath = [...path, idx];
+  if (choice.then) return next; // the second step
+
+  let effects: EventEffect[] = choice.effects ?? [];
+  let result = choice.result ?? '';
+  if (choice.chance) {
+    const c = choice.chance;
+    const won = makeRoller(subSeed(run.seed, run.act, 'eventchance', at.id, here.eventPath.join('.'))).int(c.of) < c.win;
+    effects = won ? c.onWin : c.onLose;
+    result = won ? c.winText : c.loseText;
+  }
   const roll = makeRoller(subSeed(run.seed, run.act, 'event', at.id));
   const leaderElement = registry.leaders.get(run.leaderId)?.element ?? 'fire';
-  const o = choice.outcome;
-
-  switch (o.kind) {
-    case 'coins':
-      next.coins = Math.max(0, next.coins + o.amount);
-      break;
-    case 'relic': {
-      const [relicId] = rollRelicChoices(subSeed(run.seed, run.act, 'eventrelic', at.id), o.bands, next.relics, 1);
-      if (relicId) grantRelic(next, relicId);
-      break;
-    }
-    case 'card': {
-      const cardId = o.cardId === 'random' ? rollRewardCard(registry, at.seed, leaderElement) : o.cardId;
-      if (registry.cards.has(cardId)) next.deck.push({ uid: `u${next.nextUid++}`, cardId, enhancements: [] });
-      break;
-    }
-    case 'sacrificeEnhance': {
-      // The deck-size gate is the choice's own `requiresDeck`, already checked above —
-      // this branch previously re-checked a DIFFERENT threshold (3 vs the authored 4)
-      // and, when it failed, fell through to mark the choice taken anyway: the player
-      // paid the click, read the result line, and nothing happened. There is no second
-      // threshold; reaching here means the trade is legal.
-      const order = roll.shuffle(next.deck.map((c) => c.uid));
-      const [sac1, sac2, buff] = order;
-      next.deck = next.deck.filter((c) => c.uid !== sac1 && c.uid !== sac2);
-      next.deck = next.deck.map((c) => (c.uid === buff ? applyEnhance(c, { enhancement: { kind: 'stat', attack: 2, hp: 2 }, price: 0, label: '+2/+2' }) : c));
-      break;
-    }
-    case 'combat':
-      next.map.nodes[at.id]!.eventChoice = idx;
-      if (o.twistId) next.map.nodes[at.id]!.twistId = o.twistId;
-      next.phase = { t: 'combat', nodeId: at.id, fightSeed: subSeed(run.seed, run.act, 'fight', at.id) };
-      return next;
-    case 'nothing':
-      break;
+  here.eventChoice = idx;
+  for (const e of effects) {
+    const moved = applyEventEffect(next, registry, at, e, roll, leaderElement);
+    if (moved) return next; // a fight or a shop took over
   }
-
-  next.map.nodes[at.id]!.eventChoice = idx;
-  next.map.nodes[at.id]!.visited = true;
-  next.phase = { t: 'map' };
+  here.eventResult = result;
   return next;
+};
+
+/** Units and Foundations in the deck (the cards a stat buff can land on). */
+const buffable = (run: RunState, registry: Registry): OwnedCard[] =>
+  run.deck.filter((c) => {
+    const t = registry.cards.get(c.cardId)?.type;
+    return t === 'unit' || t === 'foundation';
+  });
+
+/** Apply one event effect. Returns true when it moved the run to a fight or a shop. */
+const applyEventEffect = (
+  next: RunState,
+  registry: Registry,
+  at: MapNode,
+  e: EventEffect,
+  roll: ReturnType<typeof makeRoller>,
+  leaderElement: Element,
+): boolean => {
+  const addCard = (cardId: string): void => {
+    if (registry.cards.has(cardId)) next.deck.push({ uid: `u${next.nextUid++}`, cardId, enhancements: [] });
+  };
+  switch (e.kind) {
+    case 'coins':
+      next.coins = Math.max(0, next.coins + e.amount);
+      return false;
+    case 'hp':
+      next.hp = Math.max(1, Math.min(next.maxHp, next.hp + e.amount));
+      return false;
+    case 'maxHp':
+      next.maxHp = Math.max(1, next.maxHp + e.amount);
+      next.hp = Math.max(1, Math.min(next.maxHp, next.hp + Math.max(0, e.amount)));
+      return false;
+    case 'relic': {
+      const [relicId] = rollRelicChoices(subSeed(next.seed, next.act, 'eventrelic', at.id), e.bands, next.relics, 1);
+      if (relicId) grantRelic(next, relicId);
+      return false;
+    }
+    case 'card':
+      addCard(rollRewardCard(registry, subSeed(at.seed, next.deck.length), leaderElement));
+      return false;
+    case 'deadWeight':
+      for (let i = 0; i < e.count; i++) addCard('dead-weight');
+      return false;
+    case 'burnForBuff': {
+      if (next.deck.length < e.burn + 1) return false;
+      const order = roll.shuffle(next.deck.map((c) => c.uid));
+      const burned = new Set(order.slice(0, e.burn));
+      next.deck = next.deck.filter((c) => !burned.has(c.uid));
+      const target = roll.shuffle(buffable(next, registry))[0];
+      if (target) {
+        next.deck = next.deck.map((c) => (c.uid === target.uid ? applyEnhance(c, { enhancement: { kind: 'stat', attack: e.attack, hp: e.hp }, price: 0, label: `+${e.attack}/+${e.hp}` }) : c));
+      }
+      return false;
+    }
+    case 'enhanceRandom': {
+      const target = roll.shuffle(buffable(next, registry))[0];
+      if (target) next.deck = next.deck.map((c) => (c.uid === target.uid ? applyEnhance(c, { enhancement: { kind: 'stat', attack: e.attack, hp: e.hp }, price: 0, label: `+${e.attack}/+${e.hp}` }) : c));
+      return false;
+    }
+    case 'toughRandom': {
+      const target = roll.shuffle(buffable(next, registry))[0];
+      if (target) next.deck = next.deck.map((c) => (c.uid === target.uid ? applyEnhance(c, { enhancement: { kind: 'keyword', keywords: { tough: 1 } }, price: 0, label: 'Tough 1' }) : c));
+      return false;
+    }
+    case 'duplicateRandom': {
+      const card = roll.shuffle(next.deck)[0];
+      if (card) next.deck.push({ ...structuredClone(card), uid: `u${next.nextUid++}` });
+      return false;
+    }
+    case 'tradeForCards': {
+      if (next.deck.length < 2) return false;
+      const gone = roll.shuffle(next.deck)[0]!;
+      next.deck = next.deck.filter((c) => c.uid !== gone.uid);
+      for (let i = 0; i < e.count; i++) addCard(e.cardId);
+      return false;
+    }
+    case 'copyExtremes': {
+      const cost = (c: OwnedCard): number => {
+        const def = registry.cards.get(c.cardId);
+        return def ? def.cost.energy + (def.cost.pips ?? 0) : 0;
+      };
+      const units = next.deck.filter((c) => registry.cards.get(c.cardId)?.type === 'unit');
+      const best = [...units].sort((a, b) => cost(b) - cost(a))[0];
+      const worst = [...next.deck].sort((a, b) => cost(a) - cost(b))[0];
+      if (best) next.deck.push({ ...structuredClone(best), uid: `u${next.nextUid++}` });
+      if (worst) next.deck.push({ ...structuredClone(worst), uid: `u${next.nextUid++}` });
+      return false;
+    }
+    case 'sellMostEnhanced': {
+      const most = [...next.deck].sort((a, b) => b.enhancements.length - a.enhancements.length)[0];
+      if (most && most.enhancements.length > 0) next.deck = next.deck.filter((c) => c.uid !== most.uid);
+      return false;
+    }
+    case 'power': {
+      if (next.powers.length >= MAX_POWERS) return false;
+      const own = registry.leaders.get(next.leaderId)?.bank.ability;
+      next.powers.push(...rollPowers(subSeed(next.seed, next.act, 'eventpower', at.id), 1, [...(own ? [own] : []), ...next.powers]));
+      return false;
+    }
+    case 'infectOne': {
+      const open = Object.values(next.map.nodes).filter((n) => n.kind === 'combat' && !n.visited && !n.infection);
+      const target = roll.shuffle(open)[0];
+      if (target) next.map.nodes[target.id]!.infection = rollPowers(subSeed(next.seed, next.act, 'eventichor', target.id), 1);
+      return false;
+    }
+    case 'flag':
+      if (!next.flags.includes(e.flag)) next.flags.push(e.flag);
+      return false;
+    case 'combat': {
+      const here = next.map.nodes[at.id]!;
+      if (e.twistId) here.twistId = e.twistId;
+      if (e.copyId) here.copyId = e.copyId;
+      if (e.asTrial) here.eventFight = 'trial';
+      next.phase = { t: 'combat', nodeId: at.id, fightSeed: subSeed(next.seed, next.act, 'fight', at.id) };
+      return true;
+    }
+    case 'shop':
+      next.phase = { t: 'store', nodeId: at.id };
+      return true;
+  }
 };

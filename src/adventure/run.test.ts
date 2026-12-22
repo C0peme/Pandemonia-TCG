@@ -8,7 +8,7 @@ import {
 import { parseRun, type MapNode, type RunState } from '@adventure/schema';
 import { rollStoreOffer, buyPrice, combatReward, attuneCost, restHealAmount, kindleHealAmount, ECON } from '@adventure/economy';
 import { rollEnhanceOffer, canApply } from '@adventure/enhance';
-import { eventForNode } from '@adventure/data/events';
+import { EVENTS, eventForNode } from '@adventure/data/events';
 import { SIGNATURE_UPGRADES } from '@adventure/hero';
 import { ADVENTURE_STARTERS } from '@adventure/data/starters';
 
@@ -289,30 +289,40 @@ describe('run reducer', () => {
     expect(restKindle(thin, thin.deck[0]!.uid, thin.deck[1]!.uid)).toBe(thin);
   });
 
-  it('event: coin choices adjust coins; combat choice routes to a fight; one choice per node', () => {
-    // Find an event whose first choice is a plain coin gain.
+  it('events: drawn once per run, a second step, a result to read, and fights routed here', () => {
+    // Entering an event node draws its event and records it as seen.
     let run = teleportTo(startRun('orsyric', 7), 'event', { seed: 100 });
     expect(run.phase.t).toBe('event');
     const nodeId = (run.phase as { nodeId: string }).nodeId;
-    const event = eventForNode(run.map.nodes[nodeId]!.seed);
-    const coinIdx = event.choices.findIndex((c) => c.outcome.kind === 'coins' && !c.cost);
-    if (coinIdx >= 0) {
-      const amt = (event.choices[coinIdx]!.outcome as { amount: number }).amount;
-      const after = chooseEventOption(run, registry, coinIdx);
-      expect(after.coins).toBe(run.coins + amt);
-      expect(after.phase).toEqual({ t: 'map' });
-      expect(chooseEventOption(after, registry, 0)).toBe(after); // node consumed
-    }
 
-    // A combat-outcome choice routes into a fight.
-    const combatEv = teleportTo(startRun('orsyric', 7), 'event', { seed: 0 });
-    const evId = (combatEv.phase as { nodeId: string }).nodeId;
-    const ev = eventForNode(combatEv.map.nodes[evId]!.seed);
-    const cIdx = ev.choices.findIndex((c) => c.outcome.kind === 'combat');
-    if (cIdx >= 0) {
-      const fighting = chooseEventOption(combatEv, registry, cIdx);
-      expect(fighting.phase.t).toBe('combat');
-    }
+    // Force a known event: the King's Moats (one chance choice) on this node.
+    run = { ...run, map: { ...run.map, nodes: { ...run.map.nodes, [nodeId]: { ...run.map.nodes[nodeId]!, eventId: 'kings-moats' } } } };
+    const after = chooseEventOption(run, registry, 0);
+    expect(after.coins).toBe(run.coins + 60); // both outcomes pay 60
+    expect(after.phase.t).toBe('event');
+    expect(after.map.nodes[nodeId]!.eventResult).toBeTruthy();
+    expect(chooseEventOption(after, registry, 0)).toBe(after); // resolved
+    expect(leaveNode(after).phase).toEqual({ t: 'map' });
+
+    // Gambler's Cup: the stake opens a second step.
+    const cup = { ...run, coins: 100, map: { ...run.map, nodes: { ...run.map.nodes, [nodeId]: { ...run.map.nodes[nodeId]!, eventId: 'gamblers-cup' } } } };
+    const staked = chooseEventOption(cup, registry, 0);
+    expect(staked.coins).toBe(50);
+    expect(staked.map.nodes[nodeId]!.eventPath).toEqual([0]);
+    expect(staked.map.nodes[nodeId]!.eventResult).toBeUndefined();
+    const back = chooseEventOption(staked, registry, 1);
+    expect(back.coins).toBe(100);
+
+    // The duelist routes into a fight that pays like a Trial.
+    const duel = { ...run, map: { ...run.map, nodes: { ...run.map.nodes, [nodeId]: { ...run.map.nodes[nodeId]!, eventId: 'copied-duelist' } } } };
+    const fighting = chooseEventOption(duel, registry, 0);
+    expect(fighting.phase.t).toBe('combat');
+    expect(fighting.map.nodes[nodeId]!.eventFight).toBe('trial');
+  });
+
+  it('a run never meets the same event twice', () => {
+    const seen = EVENTS.slice(0, EVENTS.length - 1).map((e) => e.id);
+    expect(eventForNode(5, seen).id).toBe(EVENTS[EVENTS.length - 1]!.id);
   });
 
   it('round-trips through JSON + schema validation (persistence, incl. relics)', () => {

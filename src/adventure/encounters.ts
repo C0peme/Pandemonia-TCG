@@ -253,7 +253,18 @@ export const buildFight = (base: Registry, run: RunState, nodeId: string, fightS
   const node = run.map.nodes[nodeId];
   if (!node) throw new Error(`buildFight: no node ${nodeId}`);
   const mods = aggregateMods(run.relics);
-  const enc = rollEncounter(base, node, run.act, mods.enemyHpDelta);
+  const rolled = rollEncounter(base, node, run.act, mods.enemyHpDelta);
+  // Marks events left: the King's Executioner remembers losing at cups, The All-Seeing
+  // remembers a blackmail, and the steam works' warmth means a fight under Scorched Ground.
+  const bossHpDelta =
+    (rolled.boss?.id === 'ringleader-executioner' && run.flags.includes('cups-won') ? -4 : 0) +
+    (rolled.boss?.id === 'screyera-all-seeing' && run.flags.includes('oracles-blackmailed') ? 6 : 0);
+  const steam = !rolled.twist && run.flags.includes('steam-warmed') ? trialById('scorched-ground') : undefined;
+  const enc: Encounter = {
+    ...rolled,
+    enemyHp: Math.max(4, rolled.enemyHp + bossHpDelta),
+    ...(steam ? { twist: steam } : {}),
+  };
   // Element-conditional relic buffs are transient stat enhancements on the player's deck;
   // both the registry (which materializes the buffed defs) and the deck-list must see the
   // same buffed copies, so derive it once and pass it to both.

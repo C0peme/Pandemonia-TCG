@@ -32,7 +32,7 @@ import { buildFight } from '@adventure/encounters';
 import { buyPrice, rollStoreOffer, attuneCost } from '@adventure/economy';
 import { rollEnhanceOffer, canApply } from '@adventure/enhance';
 import { aggregateMods } from '@adventure/relics';
-import { eventForNode } from '@adventure/data/events';
+import { eventStep, type EventChoice } from '@adventure/data/events';
 import {
   startRun,
   reachableNodeIds,
@@ -54,6 +54,8 @@ import {
   buyPower,
   pickIchor,
   storePowers,
+  eventAt,
+  eventChoiceOpen,
 } from '@adventure/run';
 
 /** One fight as it happened, in run order. */
@@ -182,18 +184,24 @@ export const DEFAULT_POLICY: RunPolicy = {
   event: (run, legal, roll) => {
     // A duel is a free fight when healthy and a run-ender when not, so the one thing this
     // policy is careful about is walking into combat on low HP.
-    const safe = legal.filter((i) => eventForNode(nodeSeedFor(run)).choices[i]!.outcome.kind !== 'combat');
+    const safe = legal.filter((i) => !choiceCanFight(run, i));
     const pool = run.hp / run.maxHp < HP_AVOID_RISK && safe.length > 0 ? safe : legal;
     return pool.length > 1 ? roll.pick(pool) : pool[0]!;
   },
 };
 
-/** The seed of the node the run is currently parked on (events read their content from it). */
-const nodeSeedFor = (run: RunState): number => {
+/** Can this choice on the current event step start a fight (directly or by chance)? */
+const choiceCanFight = (run: RunState, i: number): boolean => {
   const p = run.phase;
-  if (p.t !== 'event') return 0;
-  return run.map.nodes[p.nodeId]?.seed ?? 0;
+  if (p.t !== 'event') return false;
+  const at = run.map.nodes[p.nodeId];
+  const event = at ? eventAt(run, at.id) : undefined;
+  if (!at || !event) return false;
+  const c: EventChoice | undefined = eventStep(event, at.eventPath ?? []).choices[i];
+  const all = [...(c?.effects ?? []), ...(c?.chance?.onWin ?? []), ...(c?.chance?.onLose ?? [])];
+  return all.some((e) => e.kind === 'combat');
 };
+
 
 export interface RunSimOptions {
   /** Stop once this act's boss is cleared. */
@@ -341,21 +349,16 @@ export const simulateRun = (
 
       case 'event': {
         const at = run.map.nodes[run.phase.nodeId]!;
-        const event = eventForNode(at.seed);
-        const legal = event.choices
-          .map((c, i) => ({ c, i }))
-          .filter(({ c }) => {
-            if (c.cost !== undefined && run.coins < c.cost) return false;
-            if (c.requiresDeck !== undefined && run.deck.length < c.requiresDeck) return false;
-            if (c.outcome.kind === 'sacrificeEnhance' && run.deck.length < 3) return false;
-            return true;
-          })
-          .map(({ i }) => i);
+        // Resolved: its result line is showing, so leave.
+        if (at.eventResult !== undefined) { run = leaveNode(run); break; }
+        const event = eventAt(run, at.id)!;
+        const step = eventStep(event, at.eventPath ?? []);
+        const legal = step.choices.map((c, i) => ({ c, i })).filter(({ c }) => eventChoiceOpen(run, c)).map(({ i }) => i);
         if (legal.length === 0) { run = leaveNode(run); break; }
         const before = run;
         run = settle(run, chooseEventOption(run, base, policy.event(run, legal, roll)));
-        // An event that routed into a fight leaves the phase on 'combat'; one that
-        // resolved returns to the map on its own. A no-op means the choice was refused.
+        // A second step stays on 'event'; a fight or shop moves the phase. A no-op means
+        // the choice was refused.
         if (run === before) { run = leaveNode(run); }
         break;
       }

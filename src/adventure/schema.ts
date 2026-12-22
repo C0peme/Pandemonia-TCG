@@ -73,6 +73,8 @@ export const mapNodeSchema = z
     col: z.number().int().min(0),
     /** Ids of the nodes in the next layer this node connects to. */
     next: z.array(z.string()),
+    /** Overgrown paths from here to a place on another branch, paid for to cut through. */
+    overgrown: z.array(z.string()).optional(),
     /** Per-node sub-seed fixed at map generation — offers/encounters can't be rerolled. */
     seed: z.number().int(),
     /** Trial nodes: which twist from the TWISTS table applies. */
@@ -92,6 +94,15 @@ export const mapNodeSchema = z
     infection: z.array(z.string()).optional(),
     /** Store nodes: Copper Mech's powers already bought here. */
     powersBought: z.array(z.string()).optional(),
+    /** Event nodes: the event drawn here (fixed when the node is entered). */
+    eventId: z.string().optional(),
+    /** Event nodes: choices taken so far, step by step. */
+    eventPath: z.array(z.number().int()).optional(),
+    /** Event nodes: the result line once resolved. */
+    eventResult: z.string().optional(),
+    /** A fight an event started here: it pays like a Trial, and/or faces this forest copy. */
+    eventFight: z.enum(['trial']).optional(),
+    copyId: z.string().optional(),
   })
   .strict();
 export type MapNode = z.infer<typeof mapNodeSchema>;
@@ -201,6 +212,10 @@ export const runStateSchema = z
     powers: z.array(z.string()).default([]),
     /** Powers Copper Mech has gained this run: one each act, one per death to him. */
     copperPowers: z.array(z.string()).default([]),
+    /** Events already met this run (a run never meets the same one twice). */
+    eventsSeen: z.array(z.string()).default([]),
+    /** Marks events left for later places (RunFlag in data/events.ts). */
+    flags: z.array(z.string()).default([]),
     /** Monotonic counter for OwnedCard uids. */
     nextUid: z.number().int().min(0),
     map: runMapSchema,

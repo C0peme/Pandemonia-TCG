@@ -206,7 +206,9 @@ export const copyCards = (base: Registry, copy: ForestCopy): Card[] =>
     .map((c) => ({ ...applyRule(structuredClone(c), copy.rule), id: copyCardId(copy, c.id) }));
 
 /** The copy a normal fight at `node` faces (plain combat nodes only), fixed by its seed. */
-export const copyForNode = (node: Pick<MapNode, 'kind' | 'seed'>, act: number): ForestCopy | undefined => {
+export const copyForNode = (node: Pick<MapNode, 'kind' | 'seed' | 'copyId'>, act: number): ForestCopy | undefined => {
+  // An event can name the copy it sends you to fight (the big top's Mimic, the factory).
+  if (node.copyId) return copyById(node.copyId);
   if (node.kind !== 'combat') return undefined;
   const pool = copiesForAct(act);
   return pool[makeRoller(subSeed(node.seed, 'copy')).int(pool.length)];

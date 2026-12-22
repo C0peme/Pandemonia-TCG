@@ -44,6 +44,9 @@ export const ECON = {
   /** Copper Mech's powers: a deal costs this, plus POWER_PER_ACT each act after the first. */
   POWER_BASE: 90,
   POWER_PER_ACT: 30,
+  /** Cutting through an overgrown path costs this much health, or these coins. */
+  OVERGROWN_HP: 3,
+  OVERGROWN_COINS: 20,
   ENHANCE_BASE: 50,
   ENHANCE_PER_ACT: 25,
   /**

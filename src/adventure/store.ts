@@ -51,7 +51,7 @@ export const getRun = (): RunState | null => run;
 
 export const startRun = (leaderId: string, seed: number, registry?: Registry): void => commit(reducer.startRun(leaderId, seed, registry));
 export const clearRun = (): void => commit(null);
-export const pickNode = (id: string): void => { if (run) commit(reducer.pickNode(run, id)); };
+export const pickNode = (id: string, pay?: 'hp' | 'coins'): void => { if (run) commit(reducer.pickNode(run, id, pay)); };
 export const resolveCombat = (registry: Registry, won: boolean, playerHp?: number): void => { if (run) commit(reducer.resolveCombat(run, registry, won, playerHp)); };
 export const pickRelic = (relicId: string): void => { if (run) commit(reducer.pickRelic(run, relicId)); };
 export const pickRewardCard = (cardId: string): void => { if (run) commit(reducer.pickRewardCard(run, cardId)); };

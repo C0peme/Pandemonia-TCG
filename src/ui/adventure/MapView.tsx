@@ -3,6 +3,8 @@ import { reachableNodeIds } from '@adventure/run';
 import { trialById } from '@adventure/trials';
 import { powerById } from '@adventure/data/powers';
 import { copyForNode } from '@adventure/data/copies';
+import { overgrownNodeIds } from '@adventure/run';
+import { ECON } from '@adventure/economy';
 import { bossForAct } from '@adventure/data/bosses';
 import { COPPER_MECH_HP, COPPER_MECH_ICON, COPPER_MECH_NAME } from '@adventure/data/copperMech';
 import * as adv from '@adventure/store';
@@ -96,6 +98,16 @@ export function MapView({ run }: { run: RunState }) {
           );
         })}
       </svg>
+      {overgrownNodeIds(run).map((id) => {
+        const n = run.map.nodes[id]!;
+        return (
+          <div key={id} className="advmap__overgrown">
+            <span>🌿 An overgrown path cuts across to {copyForNode(n, run.act)?.name ?? KIND_LABEL[n.kind]}.</span>
+            <button disabled={run.hp <= ECON.OVERGROWN_HP} onClick={() => adv.pickNode(id, 'hp')}>Cut through · {ECON.OVERGROWN_HP} health</button>
+            <button disabled={run.coins < ECON.OVERGROWN_COINS} onClick={() => adv.pickNode(id, 'coins')}>Cut through · ⊙ {ECON.OVERGROWN_COINS}</button>
+          </div>
+        );
+      })}
       <p className="muted advmap__hint">
         {run.currentNodeId === null
           ? 'Choose where to begin — any node on the bottom row.'
