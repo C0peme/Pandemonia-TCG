@@ -18,7 +18,7 @@ const layerCount = (act: number): number => Math.min(10, 6 + act);
 
 const nodeId = (layer: number, col: number): string => `n${layer}-${col}`;
 
-export const generateMap = (seed: number, act: number): RunMap => {
+export const generateMap = (seed: number, act: number, lockedPowers: readonly string[] = []): RunMap => {
   const roll = makeRoller(subSeed(seed, act, 'map'));
   const L = layerCount(act);
 
@@ -111,7 +111,7 @@ export const generateMap = (seed: number, act: number): RunMap => {
       // elite carries two. Rolled from the node's own seed so the main roller is untouched.
       const ichorRoll = makeRoller(subSeed(seed, act, 'ichor', id));
       const infected = kind === 'elite' ? 2 : kind === 'combat' && l > 0 && ichorRoll.chance(ICHOR_CHANCE) ? 1 : 0;
-      if (infected) nodes[id]!.infection = rollPowers(subSeed(seed, act, 'ichorpower', id), infected);
+      if (infected) nodes[id]!.infection = rollPowers(subSeed(seed, act, 'ichorpower', id), infected, lockedPowers);
     }
     layers.push(row);
   }

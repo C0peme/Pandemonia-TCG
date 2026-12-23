@@ -6,6 +6,7 @@ import type { RunState } from '@adventure/schema';
 import { playerDeck, buildCopperMechState } from '@adventure/encounters';
 import { buildRunRegistry } from '@adventure/runRegistry';
 import { aggregateMods, applyRelicsToState, applyDeckBuffs } from '@adventure/relics';
+import { applyRoadsToState, roadDeckBuffs } from '@adventure/roads';
 import { heroStateMods, applyHeroModsToState } from '@adventure/hero';
 import { subSeed } from '@adventure/seed';
 import {
@@ -28,7 +29,7 @@ export function CopperMechView({ run, fightSeed, onDetail }: {
   const base = useContent().registry;
   const { registry, initial } = useMemo(() => {
     const mods = aggregateMods(run.relics);
-    const buffedDeck = applyDeckBuffs(base, run.deck, mods);
+    const buffedDeck = roadDeckBuffs(base, run, applyDeckBuffs(base, run.deck, mods));
     // The run's full power comes along: enhancements, relic deck buffs, hero upgrades
     // and the signature buff. That is the whole point — the score measures the deck.
     // The Mech rides the `extraLeaders` seam rather than the enemy-clone path, which
@@ -45,6 +46,7 @@ export function CopperMechView({ run, fightSeed, onDetail }: {
     let initial = buildCopperMechState(registry, playerDeck(run.leaderId, buffedDeck), fightSeed);
     initial = applyRelicsToState(registry, initial, mods, subSeed(run.seed, 'coppermech', run.copperAttempts));
     applyHeroModsToState(initial, heroStateMods(run.leaderId, run.heroUpgrades));
+    applyRoadsToState(registry, run, initial);
     // Bound powers on both sides: the player's deals, and every power he has gained.
     if (run.powers.length) initial.players[0].bankPowers = [...run.powers];
     if (run.copperPowers.length) initial.players[1].bankPowers = [...run.copperPowers];

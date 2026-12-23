@@ -59,6 +59,9 @@ export const ECON = {
   REROLL_STEP: 10,
   /** The sale card's price multiplier. */
   SALE_MULT: 0.5,
+  /** Coins that compound: a store pays 1 coin for every INTEREST_PER carried in, at most INTEREST_MAX. */
+  INTEREST_PER: 10,
+  INTEREST_MAX: 10,
   /** Enhancing offers this many choices. */
   ENHANCE_CHOICES: 3,
   ENHANCE_BASE: 50,
@@ -208,3 +211,6 @@ export const headPrice = (fed: number): number => ECON.HEAD_PRICES[Math.min(fed,
 
 /** What the next reroll costs after `rerolls` rerolls at this store. */
 export const rerollPrice = (rerolls: number): number => ECON.REROLL_BASE + ECON.REROLL_STEP * rerolls;
+
+/** Interest a store pays on the coins carried in. */
+export const storeInterest = (coins: number): number => Math.min(ECON.INTEREST_MAX, Math.floor(coins / ECON.INTEREST_PER));

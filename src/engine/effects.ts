@@ -11,6 +11,7 @@
  * forget, summon (a unit onto the board), conjure (a card into a hand). `custom` is a
  * placeholder for hand-coded effects.
  */
+import { hasCapstone } from '@engine/capstones';
 import { LANES, type LaneId } from '@engine/constants';
 import type { PlayerId, Lane } from '@engine/types';
 import type { Effect, UnitCard } from '@cards/schema';
@@ -461,7 +462,11 @@ export const processDeaths = (s: GameState, events: GameEvent[], killerIid?: str
             continue;
           }
           u.dying = true; // guard against nested re-entry while the death trigger resolves
-          if (u.keywords.kamikaze) runKamikaze(s, u, lane, events, killerIid, registry);
+          if (u.keywords.kamikaze) {
+            runKamikaze(s, u, lane, events, killerIid, registry);
+            // Every Kamikaze fires twice (Retriggers capstone).
+            if (hasCapstone(s, u.owner, 'retrigger')) runKamikaze(s, u, lane, events, killerIid, registry);
+          }
           // `spent`: a unit that spent itself (Brittle, Kamikaze or a Sacrifice), for Stress.
           const spent = Boolean(u.keywords.brittle || u.keywords.kamikaze || u.sacrificed);
           events.push({ t: 'unitDestroyed', iid: u.iid, cardId: u.cardId, owner: u.owner, ...(u.status.poisoned ? { poisoned: true } : {}), ...(spent ? { spent: true } : {}) });
@@ -484,7 +489,10 @@ export const processDeaths = (s: GameState, events: GameEvent[], killerIid?: str
             events.push({ t: 'zombieRevive', iid: sf.iid });
           } else {
             sf.dying = true;
-            if (sf.keywords.kamikaze) runKamikaze(s, sf, lane, events, killerIid, registry);
+            if (sf.keywords.kamikaze) {
+              runKamikaze(s, sf, lane, events, killerIid, registry);
+              if (hasCapstone(s, sf.owner, 'retrigger')) runKamikaze(s, sf, lane, events, killerIid, registry);
+            }
             events.push({ t: 'foundationDestroyed', iid: sf.iid, hostIid: '' });
             laneObj.standaloneFoundation = undefined;
             changed = true;

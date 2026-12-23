@@ -84,9 +84,23 @@ export interface Relic {
   blurb: string;
   rarity: RelicRarity;
   mods: RelicMods;
+  /**
+   * A road piece: its effect reads your other pieces and is applied by adventure/roads.ts
+   * (it declares no mods). Tagged with its road so the player can steer toward one.
+   */
+  road?: import('@adventure/data/roads').RoadId;
 }
 
 export const RELICS: Relic[] = [
+  // --- road pieces (effects in roads.ts; each reads your other pieces) ---
+  { id: 'seed-purse', name: 'Seed Purse', icon: '⛁', blurb: 'Start each battle with 1 Manna stored for each power you hold.', rarity: 'rare', mods: {}, road: 'bank' },
+  { id: 'two-bites', name: 'Two Bites', icon: '⚭', blurb: 'While your powers come from two different leaders, your bank holds 1 less, so it fills sooner.', rarity: 'rare', mods: {}, road: 'duo' },
+  { id: 'home-ground', name: 'Home Ground', icon: '❖', blurb: 'Your units of your deck\'s main element have +1 attack for every 6 cards of it.', rarity: 'rare', mods: {}, road: 'set' },
+  { id: 'forge-coal', name: 'Forge Coal', icon: '❦', blurb: 'Your Growth units start with +1/+1 for every 3 Growth cards in your deck.', rarity: 'rare', mods: {}, road: 'growth' },
+  { id: 'lean-pack', name: 'Lean Pack', icon: '✂', blurb: 'Draw 1 more card at the start of each battle for every 4 cards you have cut this run, at most 2.', rarity: 'rare', mods: {}, road: 'shaping' },
+  { id: 'echo-coil', name: 'Echo Coil', icon: '↻', blurb: 'Your first on-play effect each turn fires twice.', rarity: 'rare', mods: {}, road: 'retrigger' },
+  { id: 'ichor-thirst', name: 'Ichor Thirst', icon: '⬣', blurb: 'Each infected fight you win pays 10 more coins for each power you hold.', rarity: 'rare', mods: {}, road: 'ichor' },
+  { id: 'focus-stone', name: 'Focus Stone', icon: '✧', blurb: 'Your most enhanced card has +1/+1 for each enhancement on it.', rarity: 'rare', mods: {}, road: 'onecard' },
   // --- common ---
   { id: 'ember-cache', name: 'Ember Cache', icon: '🔥', blurb: 'Enemies begin every battle with 4 less HP.', rarity: 'common', mods: { enemyHpDelta: -4 } },
   { id: 'caltrops', name: 'Scattered Caltrops', icon: '🌵', blurb: 'Enemies begin every battle with 2 less HP.', rarity: 'common', mods: { enemyHpDelta: -2 } },

@@ -23,6 +23,7 @@ import { advCardId, ENEMY_LEADER_ID } from '@adventure/runRegistry';
 import { applyTrialToState, trialById, TRIAL_TWISTS, type TrialTwist } from '@adventure/trials';
 import { bossForAct, type Boss } from '@adventure/data/bosses';
 import { mist } from '@adventure/data/mist';
+import { applyRoadsToState, roadDeckBuffs } from '@adventure/roads';
 import { copyDeck, copyDeckIds, copyForNode, type ForestCopy } from '@adventure/data/copies';
 import { copperMechDeck, copperMechRaidPools, COPPER_MECH_RAID_COUNT } from '@adventure/data/copperMech';
 
@@ -270,7 +271,7 @@ export const buildFight = (base: Registry, run: RunState, nodeId: string, fightS
   // Element-conditional relic buffs are transient stat enhancements on the player's deck;
   // both the registry (which materializes the buffed defs) and the deck-list must see the
   // same buffed copies, so derive it once and pass it to both.
-  const buffedDeck = applyDeckBuffs(base, run.deck, mods);
+  const buffedDeck = roadDeckBuffs(base, run, applyDeckBuffs(base, run.deck, mods));
   const registry = buildRunRegistry(base, {
     deck: buffedDeck,
     enemyLeaderId: enc.enemyLeaderId,
@@ -287,6 +288,8 @@ export const buildFight = (base: Registry, run: RunState, nodeId: string, fightS
   // Leader upgrades that can't live on the hero power: Attune's element caps and any
   // unique's cost discount (Naife's Environments).
   applyHeroModsToState(initial, heroStateMods(run.leaderId, run.heroUpgrades));
+  // Roads: capstone rules, and the road pieces that read the run.
+  applyRoadsToState(registry, run, initial);
 
   // Boss curses that aren't twists: a fixed-energy override and/or an asymmetric per-turn
   // card modifier (player mills, boss draws extra). `initGame` already ran round 1's

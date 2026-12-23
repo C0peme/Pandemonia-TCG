@@ -9,6 +9,8 @@ import { powerById } from '@adventure/data/powers';
 import { COPPER_MECH_HP, COPPER_MECH_ICON, COPPER_MECH_NAME } from '@adventure/data/copperMech';
 import * as adv from '@adventure/store';
 import { activeMist } from '@adventure/run';
+import { roadsTaken } from '@adventure/roads';
+import { capstoneById, roadById } from '@adventure/data/roads';
 import { mistRuleById } from '@adventure/data/mist';
 
 /** Persistent strip above every non-combat Adventure screen: act, coins, deck drawer. */
@@ -58,6 +60,12 @@ export function RunHud({ run, onDetail }: { run: RunState; onDetail: (d: Detail)
       <span className="advhud__stat advhud__stat--seed" title="This forest's seed. Start a new run from it to replay the same forest.">
         # {run.seed}
       </span>
+      {roadsTaken(registry, run).length > 0 && (
+        <span className="advhud__stat advhud__stat--roads" title={`Roads to a god run. Capstones held: ${run.capstones.map((id) => capstoneById(id)?.name ?? id).join(', ') || 'none'}.`}>
+          Roads {roadsTaken(registry, run).slice(0, 3).map((r) => `${roadById(r.road)?.name} ${r.level}`).join(' · ')}
+          {run.capstones.length > 0 && ` ✷${run.capstones.length}`}
+        </span>
+      )}
       {run.adventureWon && <span className="advhud__stat advhud__stat--won" title="You destroyed the Copper Mech.">♛ VICTOR</span>}
       {run.relics.length > 0 && (
         <span className="advhud__relics">

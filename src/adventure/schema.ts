@@ -105,6 +105,8 @@ export const mapNodeSchema = z
     copyId: z.string().optional(),
     /** Store nodes: rerolls bought this visit. */
     rerolls: z.number().int().min(0).optional(),
+    /** Store nodes: interest paid on the coins carried in. */
+    interest: z.number().int().min(0).optional(),
     /** Store nodes: the Dragon Head has eaten here this visit. */
     headFed: z.boolean().optional(),
   })
@@ -150,6 +152,8 @@ export const runPhaseSchema = z.discriminatedUnion('t', [
     bonusRelic: z.boolean().optional(),
     /** Drink the Ichor: an infected elite's powers, one of which the player may keep (bound). */
     ichorChoices: z.array(z.string()).optional(),
+    /** A rare capstone offered on this reward (take it or leave it). */
+    capstoneChoice: z.string().optional(),
   }).strict(),
   z.object({ t: z.literal('dead'), act: z.number().int(), nodeId: z.string() }).strict(),
   // Bound in death: a fight was lost while holding a power, so Copper Mech took the newest
@@ -227,6 +231,14 @@ export const runStateSchema = z
     /** Counts the run keeps for its history and the pool's milestones. */
     bossesBeaten: z.number().int().min(0).default(0),
     infectedWins: z.number().int().min(0).default(0),
+    /** Capstones held (CAPSTONES ids in data/roads.ts). */
+    capstones: z.array(z.string()).default([]),
+    /** The last act a capstone was offered in (at most one offer an act). */
+    capstoneAct: z.number().int().min(0).default(0),
+    /** Cards cut from the deck this run (fed, sold, Kindled), for Deck shaping. */
+    cardsCut: z.number().int().min(0).default(0),
+    /** Powers drunk from the Ichor this run, for the Black Ichor road. */
+    drunk: z.number().int().min(0).default(0),
     /** Events and forest copies not yet in this run's pool (set at the start from the profile). */
     locked: z.array(z.string()).default([]),
     /** Monotonic counter for OwnedCard uids. */

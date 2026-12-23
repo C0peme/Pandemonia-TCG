@@ -132,7 +132,8 @@ describe('run reducer', () => {
     const deckBefore = run.deck.length;
     run = buyCard(run, registry, slot);
     expect(run.deck.length).toBe(deckBefore + 1);
-    expect(run.coins).toBe(ECON.STARTING_COINS - price);
+    // Coins carried in earn interest on the way into the store.
+    expect(run.coins).toBe(ECON.STARTING_COINS + (run.map.nodes[nodeId]!.interest ?? 0) - price);
     // Same slot can't be bought twice.
     expect(buyCard(run, registry, slot)).toBe(run);
 

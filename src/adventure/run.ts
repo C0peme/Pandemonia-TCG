@@ -10,12 +10,13 @@ import type { MapNode, OwnedCard, RunState } from '@adventure/schema';
 import type { Element } from '@cards/schema';
 import { generateMap } from '@adventure/mapgen';
 import { ADVENTURE_STARTERS } from '@adventure/data/starters';
-import { powerPrice, skipCoins, headPrice, rerollPrice, buyPrice, sellPrice, rollStoreOffer, rollRewardCard, rollRewardChoices, combatReward, attuneCost, restHealAmount, kindleHealAmount, ECON } from '@adventure/economy';
+import { storeInterest, powerPrice, skipCoins, headPrice, rerollPrice, buyPrice, sellPrice, rollStoreOffer, rollRewardCard, rollRewardChoices, combatReward, attuneCost, restHealAmount, kindleHealAmount, ECON } from '@adventure/economy';
 import { RULES } from '@engine/constants';
 import { rollEnhanceOffer, rollEnhanceOffers, canApply, applyEnhance, type EnhanceOffer } from '@adventure/enhance';
 import { aggregateMods, rollRelicChoices } from '@adventure/relics';
 import { MAX_POWERS, rollPowers } from '@adventure/data/powers';
 import { copyForNode } from '@adventure/data/copies';
+import { canEnhanceMore, capstoneOffer, ichorThirstCoins } from '@adventure/roads';
 import { MAX_MIST_LEVEL, mist, mistRules, type MistRuleId } from '@adventure/data/mist';
 import { LEADER_UPGRADES, MAX_DEEPEN, SIGNATURE_UPGRADES, hasUnique, uniqueOffered } from '@adventure/hero';
 import { relicById } from '@adventure/data/relics';
@@ -58,12 +59,16 @@ export const startRun = (leaderId: string, seed: number, registry?: Registry, op
     eventsSeen: [],
     flags: [],
     headEaten: 0,
+    capstones: [],
+    capstoneAct: 0,
+    cardsCut: 0,
+    drunk: 0,
     mistLevel,
     bossesBeaten: 0,
     infectedWins: 0,
     locked: [...(opts.locked ?? [])],
     nextUid: deck.length,
-    map: generateMap(seed >>> 0, 1),
+    map: generateMap(seed >>> 0, 1, (opts.locked ?? []).filter((id) => id.startsWith('power:')).map((id) => id.slice(6))),
     currentNodeId: null,
     phase: { t: 'map' },
   };
@@ -88,8 +93,8 @@ const drawEvents = (run: RunState, map: RunState['map']): RunState['map'] => {
 
 export { mist };
 
-/** The run's locked ids of one kind (`event:` or `copy:`), without the prefix. */
-export const lockedOf = (run: Pick<RunState, 'locked'>, kind: 'event' | 'copy'): string[] =>
+/** The run's locked ids of one kind (`event:`, `copy:` or `power:`), without the prefix. */
+export const lockedOf = (run: Pick<RunState, 'locked'>, kind: 'event' | 'copy' | 'power'): string[] =>
   run.locked.filter((id) => id.startsWith(`${kind}:`)).map((id) => id.slice(kind.length + 1));
 
 /** The Deep Mist rules in force this act, in the order they arrived. */
@@ -108,16 +113,16 @@ const mistMap = (run: RunState): RunState['map'] => {
     roll.shuffle(Object.values(map.nodes).filter((n) => n.kind === 'combat' && n.layer >= minLayer && n.layer < map.layers.length - 2));
   for (const n of plain(2).slice(0, mist(run, 'wolvesHour'))) {
     n.kind = 'elite';
-    n.infection = rollPowers(subSeed(run.seed, run.act, 'wolfpower', n.id), 2, n.infection ?? []);
+    n.infection = rollPowers(subSeed(run.seed, run.act, 'wolfpower', n.id), 2, [...(n.infection ?? []), ...lockedOf(run, 'power')]);
   }
   for (const n of plain(1).filter((x) => !x.infection?.length).slice(0, mist(run, 'thickFog'))) {
-    n.infection = rollPowers(subSeed(run.seed, run.act, 'fogpower', n.id), 1);
+    n.infection = rollPowers(subSeed(run.seed, run.act, 'fogpower', n.id), 1, lockedOf(run, 'power'));
   }
   const tide = mist(run, 'blackTide');
   if (tide) {
     for (const n of Object.values(map.nodes)) {
       if (!n.infection?.length) continue;
-      n.infection = [...n.infection, ...rollPowers(subSeed(run.seed, run.act, 'tidepower', n.id), tide, n.infection)];
+      n.infection = [...n.infection, ...rollPowers(subSeed(run.seed, run.act, 'tidepower', n.id), tide, [...n.infection, ...lockedOf(run, 'power')])];
     }
   }
   return map;
@@ -181,9 +186,14 @@ export const pickNode = (run: RunState, id: string, pay?: 'hp' | 'coins'): RunSt
     case 'boss':
       next.phase = { t: 'combat', nodeId: id, fightSeed: subSeed(run.seed, run.act, 'fight', id) };
       break;
-    case 'store':
+    case 'store': {
+      // Coins that compound: coins carried into a store earn a little interest.
+      const interest = storeInterest(run.coins);
+      next.coins += interest;
+      if (interest) next.map.nodes[id]!.interest = interest;
       next.phase = { t: 'store', nodeId: id };
       break;
+    }
     case 'enhance':
       next.phase = { t: 'enhance', nodeId: id };
       break;
@@ -266,7 +276,7 @@ export const resolveCombat = (run: RunState, registry: Registry, won: boolean, p
   const asTrial = at.kind === 'trial' || at.eventFight === 'trial';
   const cardChoices = asTrial ? [] : rollRewardChoices(registry, at.seed, leader.element, cardCount);
   next.map.nodes[nodeId]!.visited = true;
-  next.coins += coins;
+  next.coins += coins + ichorThirstCoins(run, at);
   // Trial and boss wins offer a relic choice, gating Continue until picked. Elites do
   // NOT — their reward is the coin bump + the wider 5-card pick + the bigger fight. Act
   // 3+ bosses roll from the SAME 'rare'/'boss' bands the act 1/2 boss reward draws from.
@@ -291,10 +301,14 @@ export const resolveCombat = (run: RunState, registry: Registry, won: boolean, p
     at.kind === 'elite' && at.infection?.length && run.powers.length < MAX_POWERS
       ? at.infection.filter((id) => !run.powers.includes(id))
       : [];
+  // One rare capstone an act, from elites and bosses.
+  const capstoneChoice = capstoneOffer(registry, next, at);
+  if (capstoneChoice) next.capstoneAct = run.act;
   next.phase = {
     t: 'reward',
     nodeId,
     coins,
+    ...(capstoneChoice ? { capstoneChoice } : {}),
     ...(cardChoices.length ? { cardChoices } : {}),
     ...(relicChoices ? { relicChoices } : {}),
     ...(unlock ? { unlock } : {}),
@@ -380,8 +394,8 @@ const nextAct = (run: RunState): RunState => {
   next.act += 1;
   // Copper Mech grows each act: he gains one power from the shop's list.
   // Copper Mech's reach (Deep Mist): he gains one more power for each stack.
-  next.copperPowers.push(...rollPowers(subSeed(run.seed, 'copperact', next.act), 1 + mist(next, 'copperReach'), next.copperPowers));
-  next.map = generateMap(next.seed, next.act);
+  next.copperPowers.push(...rollPowers(subSeed(run.seed, 'copperact', next.act), 1 + mist(next, 'copperReach'), [...next.copperPowers, ...lockedOf(run, 'power')]));
+  next.map = generateMap(next.seed, next.act, lockedOf(next, 'power'));
   next.map = drawEvents(next, mistMap(next));
   next.currentNodeId = null;
   next.phase = { t: 'map' };
@@ -393,7 +407,7 @@ export const leaveNode = (run: RunState): RunState => {
   const p = run.phase;
   if (p.t !== 'store' && p.t !== 'enhance' && p.t !== 'rest' && p.t !== 'event' && p.t !== 'reward' && p.t !== 'bound') return run;
   // Pending card/relic/unlock choices must be resolved before leaving a reward.
-  if (p.t === 'reward' && (p.cardChoices || p.relicChoices || p.unlock || p.ichorChoices)) return run;
+  if (p.t === 'reward' && (p.cardChoices || p.relicChoices || p.unlock || p.ichorChoices || p.capstoneChoice)) return run;
   const at = node(run, p.nodeId);
   if (p.t === 'reward' && at?.kind === 'boss') return nextAct(run);
   // Bound at a boss: the boss still bars the way, so the fight starts again.
@@ -491,6 +505,7 @@ export const feedHead = (run: RunState, uid: string): RunState => {
   next.coins -= price;
   next.deck = next.deck.filter((c) => c.uid !== uid);
   next.headEaten += 1;
+  next.cardsCut += 1;
   next.map.nodes[at.id]!.headFed = true;
   return next;
 };
@@ -507,6 +522,7 @@ export const sellCard = (run: RunState, registry: Registry, uid: string): RunSta
   const next = structuredClone(run);
   next.coins += sellPrice(card, owned, leader.element, econMods(run));
   next.deck = next.deck.filter((c) => c.uid !== uid);
+  next.cardsCut += 1;
   next.map.nodes[at.id]!.soldThisVisit = true;
   return next;
 };
@@ -528,7 +544,7 @@ export const applyEnhancement = (run: RunState, registry: Registry, uid: string,
   const offer = rollEnhanceOffers(at.seed, run.act, ECON.ENHANCE_CHOICES)[choice];
   if (!offer) return run;
   const price = Math.round(offer.price * econMods(run).enhanceDiscount);
-  if (!canApply(offer, card) || run.coins < price) return run;
+  if (!canApply(offer, card) || run.coins < price || !canEnhanceMore(run, owned)) return run;
   const next = structuredClone(run);
   next.coins -= price;
   next.deck = next.deck.map((c) => (c.uid === uid ? applyEnhance(c, offer) : c));
@@ -566,7 +582,7 @@ export const storePowers = (run: RunState, registry: Registry, nodeId: string): 
   const at = node(run, nodeId);
   if (!at) return [];
   const own = registry.leaders.get(run.leaderId)?.bank.ability;
-  return rollPowers(subSeed(at.seed, 'powers'), 2, own ? [own] : []);
+  return rollPowers(subSeed(at.seed, 'powers'), 2, [...(own ? [own] : []), ...lockedOf(run, 'power')]);
 };
 
 /** Buy one of the store's powers: a deal that binds the leader to Copper Mech. */
@@ -591,7 +607,26 @@ export const pickIchor = (run: RunState, powerId: string): RunState => {
   if (run.powers.length >= MAX_POWERS) return run;
   const next = structuredClone(run);
   next.powers.push(powerId);
+  next.drunk += 1;
   if (next.phase.t === 'reward') delete next.phase.ichorChoices;
+  return next;
+};
+
+/** Take the capstone this reward offers; clears the gate. */
+export const takeCapstone = (run: RunState): RunState => {
+  if (run.phase.t !== 'reward' || !run.phase.capstoneChoice) return run;
+  const next = structuredClone(run);
+  if (next.phase.t !== 'reward') return run;
+  next.capstones.push(next.phase.capstoneChoice!);
+  delete next.phase.capstoneChoice;
+  return next;
+};
+
+/** Leave the capstone; clears the gate (the act's one offer is spent). */
+export const skipCapstone = (run: RunState): RunState => {
+  if (run.phase.t !== 'reward' || !run.phase.capstoneChoice) return run;
+  const next = structuredClone(run);
+  if (next.phase.t === 'reward') delete next.phase.capstoneChoice;
   return next;
 };
 
@@ -643,6 +678,22 @@ export const restTakeCard = (run: RunState, registry: Registry, cardId: string):
 };
 
 /**
+ * Copy a card (Deck shaping): one rest service adds a copy of a card you own. The copy is
+ * the plain card; with the True copy capstone it keeps every enhancement.
+ */
+export const restCopy = (run: RunState, uid: string): RunState => {
+  if (run.phase.t !== 'rest') return run;
+  const at = node(run, run.phase.nodeId);
+  const owned = run.deck.find((c) => c.uid === uid);
+  if (!at || at.restUsed || !owned) return run;
+  const next = structuredClone(run);
+  const keep = next.capstones.includes('trueCopy');
+  next.deck.push({ uid: `u${next.nextUid++}`, cardId: owned.cardId, enhancements: keep ? structuredClone(owned.enhancements) : [] });
+  next.map.nodes[at.id]!.restUsed = true;
+  return next;
+};
+
+/**
  * Kindle: burn 2 owned cards for a bigger heal than plain Rest — paid in cards, not
  * coins, so it's a real deckbuilding trade rather than just a stronger heal. Requires
  * at least 3 cards owned so the deck can never be burned down to empty.
@@ -657,6 +708,7 @@ export const restKindle = (run: RunState, uid1: string, uid2: string): RunState 
   if (!run.deck.some((c) => c.uid === uid1) || !run.deck.some((c) => c.uid === uid2)) return run;
   const next = structuredClone(run);
   next.deck = next.deck.filter((c) => c.uid !== uid1 && c.uid !== uid2);
+  next.cardsCut += ECON.KINDLE_BURN_COUNT;
   next.hp = Math.min(next.maxHp, next.hp + mistHeal(next, kindleHealAmount(next.maxHp)));
   next.map.nodes[at.id]!.restUsed = true;
   return next;
@@ -695,7 +747,7 @@ export const resolveCopperMech = (run: RunState, damage: number, killed: boolean
   if (record) next.copperBest = dealt;
   if (killed) next.adventureWon = true;
   // Each death at his table makes him stronger: he gains one more power.
-  else next.copperPowers.push(...rollPowers(subSeed(run.seed, 'copperdeath', next.copperAttempts), 1, next.copperPowers));
+  else next.copperPowers.push(...rollPowers(subSeed(run.seed, 'copperdeath', next.copperAttempts), 1, [...next.copperPowers, ...lockedOf(run, 'power')]));
   next.phase = { t: 'copperResult', damage: dealt, killed, record };
   return next;
 };
@@ -857,13 +909,13 @@ const applyEventEffect = (
     case 'power': {
       if (next.powers.length >= MAX_POWERS) return false;
       const own = registry.leaders.get(next.leaderId)?.bank.ability;
-      next.powers.push(...rollPowers(subSeed(next.seed, next.act, 'eventpower', at.id), 1, [...(own ? [own] : []), ...next.powers]));
+      next.powers.push(...rollPowers(subSeed(next.seed, next.act, 'eventpower', at.id), 1, [...(own ? [own] : []), ...next.powers, ...lockedOf(next, 'power')]));
       return false;
     }
     case 'infectOne': {
       const open = Object.values(next.map.nodes).filter((n) => n.kind === 'combat' && !n.visited && !n.infection);
       const target = roll.shuffle(open)[0];
-      if (target) next.map.nodes[target.id]!.infection = rollPowers(subSeed(next.seed, next.act, 'eventichor', target.id), 1);
+      if (target) next.map.nodes[target.id]!.infection = rollPowers(subSeed(next.seed, next.act, 'eventichor', target.id), 1, lockedOf(next, 'power'));
       return false;
     }
     case 'flag':

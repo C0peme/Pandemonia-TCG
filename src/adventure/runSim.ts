@@ -55,6 +55,7 @@ import {
   chooseEventOption,
   buyPower,
   pickIchor,
+  takeCapstone,
   storePowers,
   eventAt,
   eventChoiceOpen,
@@ -309,6 +310,7 @@ export const simulateRun = (
         // the loop re-enters this case until the phase is clean.
         if (p.unlock) { run = claimUnlock(run); break; }
         if (p.relicChoices?.length) { run = pickRelic(run, policy.pickRelic(run, p.relicChoices)); break; }
+        if (p.capstoneChoice) { run = takeCapstone(run); break; }
         if (p.ichorChoices?.length) { run = pickIchor(run, p.ichorChoices[0]!); break; }
         if (p.cardChoices?.length) {
           const take = policy.takeRewardCard(run, p.cardChoices, base);

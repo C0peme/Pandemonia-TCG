@@ -69,7 +69,7 @@ export interface Milestone {
   text: string;
   /** Met, given the profile's history? */
   met: (p: Profile) => boolean;
-  /** Content ids that join the pool: `event:<id>` and `copy:<id>`. */
+  /** Content ids that join the pool: `event:<id>`, `copy:<id>` and `power:<id>`. */
   unlocks: string[];
 }
 
@@ -86,13 +86,13 @@ export const MILESTONES: readonly Milestone[] = [
     id: 'bosses',
     text: 'Beat 6 bosses across your runs.',
     met: (p) => sum(p, (r) => r.bossesBeaten) >= 6,
-    unlocks: ['event:black-shore', 'event:rotting-grove', 'event:cold-steam', 'copy:clank-factory', 'copy:salt-church'],
+    unlocks: ['event:black-shore', 'event:rotting-grove', 'event:cold-steam', 'copy:clank-factory', 'copy:salt-church', 'power:faithful', 'power:stress'],
   },
   {
     id: 'ichor',
     text: 'Win 10 infected fights across your runs.',
     met: (p) => sum(p, (r) => r.infectedWins) >= 10,
-    unlocks: ['event:noctua-raven', 'event:lantern-bearer'],
+    unlocks: ['event:noctua-raven', 'event:lantern-bearer', 'power:gather'],
   },
 ];
 

@@ -16,6 +16,8 @@ import { leaderUpgrade, signatureUpgrade } from '@adventure/hero';
 import { COPPER_MECH_HP, COPPER_MECH_ICON, COPPER_MECH_NAME } from '@adventure/data/copperMech';
 import * as adv from '@adventure/store';
 import { skipCoins } from '@adventure/economy';
+import { POWER_ROAD, capstoneById, roadOfRelic } from '@adventure/data/roads';
+import { CardRoadTag, RoadTag } from '@ui/adventure/RoadTag';
 import { mistRuleById, nextMistRule } from '@adventure/data/mist';
 import { powerById } from '@adventure/data/powers';
 
@@ -58,7 +60,28 @@ export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
               <p className="advmist__next">🌫 The Deep Mist rises. In act {run.act + 1}: <strong>{rule.name}</strong>. {rule.text}</p>
             ) : null;
           })()}
-          {phase.ichorChoices ? (
+          {phase.capstoneChoice ? (
+            (() => {
+              const cap = capstoneById(phase.capstoneChoice);
+              return (
+                <div className="advrelicpick advcapstone">
+                  <p className="muted">A rare capstone: at most one is offered each act. Take it, or leave it for good.</p>
+                  {cap && (
+                    <div className="advrelic advrelic--capstone">
+                      <span className="advrelic__icon">✷</span>
+                      <span className="advrelic__name">{cap.name}</span>
+                      <span className="advrelic__blurb">{cap.text}</span>
+                      <RoadTag road={cap.road} />
+                    </div>
+                  )}
+                  <div className="advpanel__actions">
+                    <button className="btn-end" onClick={() => adv.takeCapstone()}>Take {cap?.name ?? 'it'}</button>
+                    <button onClick={() => adv.skipCapstone()}>Leave it</button>
+                  </div>
+                </div>
+              );
+            })()
+          ) : phase.ichorChoices ? (
             <div className="advrelicpick">
               <p className="muted">The elite's Ichor pools at your feet. Drink it to keep one of its powers, bound to Copper Mech like any deal.</p>
               <div className="advrelicpick__grid">
@@ -69,6 +92,7 @@ export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
                       <span className="advrelic__icon">⬣</span>
                       <span className="advrelic__name">{power.name}</span>
                       <span className="advrelic__blurb">{power.text}</span>
+                      <RoadTag road={POWER_ROAD} />
                     </button>
                   ) : null;
                 })}
@@ -82,7 +106,10 @@ export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
                 {phase.cardChoices.map((id) => {
                   const card = registry.cards.get(id);
                   return card ? (
-                    <MiniCard key={id} card={card} onClick={() => adv.pickRewardCard(id)} />
+                    <div key={id} className="advcardpick__slot">
+                      <MiniCard card={card} onClick={() => adv.pickRewardCard(id)} />
+                      <CardRoadTag card={card} />
+                    </div>
                   ) : null;
                 })}
               </div>
@@ -99,6 +126,7 @@ export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
                       <span className="advrelic__icon">{relic.icon}</span>
                       <span className="advrelic__name">{relic.name}</span>
                       <span className="advrelic__blurb">{relic.blurb}</span>
+                      <RoadTag road={roadOfRelic(relic)} />
                     </button>
                   ) : null;
                 })}

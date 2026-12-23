@@ -86,8 +86,9 @@ describe('Feed the Head', () => {
     expect([0, 1, 2, 5].map(headPrice)).toEqual([50, 75, 100, 100]);
     let run = teleportTo({ ...pad(startRun('orsyric', 42), 3), coins: 500 }, 'store');
     const uid = run.deck[0]!.uid;
+    const before = run.coins;
     run = feedHead(run, uid);
-    expect(run.coins).toBe(450);
+    expect(run.coins).toBe(before - 50);
     expect(run.headEaten).toBe(1);
     expect(run.deck.some((c) => c.uid === uid)).toBe(false);
     expect(feedHead(run, run.deck[0]!.uid)).toBe(run);

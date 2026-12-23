@@ -7,7 +7,7 @@ import { restCardOffer } from '@adventure/run';
 import { ownedCardDef } from '@adventure/runRegistry';
 import * as adv from '@adventure/store';
 
-type Service = 'rest' | 'card' | 'kindle';
+type Service = 'rest' | 'card' | 'kindle' | 'copy';
 
 /**
  * Rest Site: one small, low-stakes service per visit — recover HP, take a free card,
@@ -50,6 +50,9 @@ export function RestView({ run, nodeId, onDetail }: { run: RunState; nodeId: str
             <button className={service === 'kindle' ? 'advrest__tab advrest__tab--on' : 'advrest__tab'} onClick={() => setService('kindle')}>
               ♨ Kindle · +{kindleHeal} HP
             </button>
+            <button className={service === 'copy' ? 'advrest__tab advrest__tab--on' : 'advrest__tab'} onClick={() => setService('copy')}>
+              ✂ Copy a card
+            </button>
           </div>
 
           {service === 'rest' ? (
@@ -63,6 +66,25 @@ export function RestView({ run, nodeId, onDetail }: { run: RunState; nodeId: str
                 <button className="btn-end" disabled={!wounded} onClick={() => adv.restHeal()}>
                   ❤ Rest · +{heal} HP
                 </button>
+              </div>
+            </>
+          ) : service === 'copy' ? (
+            <>
+              <p className="muted">
+                Copy one of your cards into the deck.{' '}
+                {run.capstones.includes('trueCopy') ? 'With True copy, the copy keeps its enhancements.' : 'The copy is the plain card, without enhancements.'}
+              </p>
+              <div className="advpanel__grid">
+                {run.deck.map((owned) => {
+                  const def = ownedCardDef(registry, owned);
+                  if (!def) return null;
+                  return (
+                    <div key={owned.uid} className="advshop__slot">
+                      <MiniCard card={def} onClick={() => onDetail({ kind: 'card', card: def })} />
+                      <button className="advshop__buy" onClick={() => adv.restCopy(owned.uid)}>Copy</button>
+                    </div>
+                  );
+                })}
               </div>
             </>
           ) : service === 'card' ? (

@@ -29,10 +29,10 @@ describe('relic table', () => {
     }
   });
 
-  it('every relic has a valid rarity and a non-empty mods object', () => {
+  it('every relic has a valid rarity and either mods or a road (road pieces work in roads.ts)', () => {
     for (const r of RELICS) {
       expect(['common', 'rare', 'boss'], r.id).toContain(r.rarity);
-      expect(Object.keys(r.mods).length, `${r.id} has no mods`).toBeGreaterThan(0);
+      expect(Object.keys(r.mods).length + (r.road ? 1 : 0), `${r.id} has no mods and no road`).toBeGreaterThan(0);
       expect(r.icon.length, r.id).toBeGreaterThan(0);
     }
   });

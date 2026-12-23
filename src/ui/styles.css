@@ -2358,3 +2358,18 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .advpicker__leader { background: rgba(6,14,10,0.78); border: 1px solid #2f5a3a; color: #ece6d4; }
 .advpicker__leader--sel { border-color: #e8bf6a; box-shadow: 0 0 0 3px rgba(232,191,106,0.18); }
 .advpicker__preview { background: rgba(6,14,10,0.78); border: 1px solid #2f5a3a; border-radius: 12px; padding: 12px 14px; }
+
+/* Roads to a god run: a tag on every card, power, relic and enhancement. */
+.advroad { display: inline-block; align-self: flex-start; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid #3e5a32; color: #b9d8b0; background: rgba(16,36,26,0.7); white-space: nowrap; }
+.advroad--bank { color: #f3cf7e; border-color: #6b5a2e; }
+.advroad--duo { color: #e0b8f0; border-color: #6b4f7a; }
+.advroad--growth { color: #9fe0a8; border-color: #3e7a4c; }
+.advroad--retrigger { color: #9fd0e8; border-color: #3e6a7a; }
+.advroad--ichor { color: #dcc2ef; border-color: #7a5a92; }
+.advroad--onecard { color: #ffe0a0; border-color: #8a6e2e; }
+.advroad--shaping { color: #e8c8a8; border-color: #7a5a3e; }
+.advroad--rulebreaker { color: #ffb0a0; border-color: #7a3e2e; }
+.advcardpick__slot { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.advrelic--capstone { border: 1px solid #e8bf6a; box-shadow: 0 0 0 4px rgba(232,191,106,0.15), 0 0 24px rgba(232,191,106,0.25); }
+.advshop__interest { color: #f3cf7e; }
+.advhud__stat--roads { color: #b9d8b0; }

@@ -19,6 +19,7 @@
  * is held in `state.deferred` and asked at the start of their next turn. A burst whose effect
  * would find nothing to act on (no enemy units, no open lane) waits, full, until it can.
  */
+import { hasCapstone } from '@engine/capstones';
 import { LANES, type LaneId } from '@engine/constants';
 import type { Registry } from '@cards/registry';
 import type { Effect } from '@cards/schema';
@@ -52,6 +53,16 @@ const hasAbility = (s: GameState, p: PlayerId, id: string): boolean =>
   s.players[p].bankAbility === id || Boolean(s.players[p].bankPowers?.includes(id));
 
 /**
+ * Store for a "when stored" rule. With the Duo capstone, a rule borrowed as a power (not
+ * the leader's own) stores 1 more each time.
+ */
+const storeFor = (s: GameState, p: PlayerId, id: string, n: number, events: GameEvent[], registry?: Registry): number => {
+  const pl = s.players[p];
+  const borrowed = pl.bankAbility !== id && Boolean(pl.bankPowers?.includes(id));
+  return storeBank(s, p, n + (borrowed && hasCapstone(s, p, 'duo') ? 1 : 0), events, registry);
+};
+
+/**
  * Queue a bank choice for its owner: asked now if it is their turn, otherwise held until
  * the start of their next turn.
  */
@@ -81,7 +92,9 @@ export const storeBank = (
   registry?: Registry,
 ): number => {
   const pl = s.players[p];
-  const room = Math.max(0, pl.bankCap - pl.bank);
+  // Overflow (capstone): Manna stored past capacity stays, up to twice the capacity, so a
+  // full bank can burst twice in one turn.
+  const room = Math.max(0, pl.bankCap * (hasCapstone(s, p, 'overflow') ? 2 : 1) - pl.bank);
   const add = Math.max(0, Math.min(Math.floor(n), room));
   if (add <= 0) return 0;
   pl.bank += add;
@@ -116,7 +129,8 @@ export const storeBank = (
 const spend = (s: GameState, p: PlayerId, n: number, events: GameEvent[], name: string): void => {
   const pl = s.players[p];
   const amount = Math.min(pl.bank, n);
-  pl.bank -= amount;
+  // A burst that keeps half the bank (rule-breaker capstone): half of what it spends stays.
+  pl.bank -= hasCapstone(s, p, 'halfBurst') ? amount - Math.floor(amount / 2) : amount;
   events.push({ t: 'bankBurst', player: p, name, spent: amount, total: pl.bank });
 };
 
@@ -281,28 +295,28 @@ export const runBankTriggers = (s: GameState, events: GameEvent[], registry?: Re
     if (s.phase !== 'main') continue;
     switch (e.t) {
       case 'unitHitLeader':
-        if (e.amount > 0 && hasAbility(s, e.owner, 'psychicWhip')) storeBank(s, e.owner, 1, events, registry);
+        if (e.amount > 0 && hasAbility(s, e.owner, 'psychicWhip')) storeFor(s, e.owner, 'psychicWhip', 1, events, registry);
         break;
       case 'statusApplied':
         if ((e.status === 'sleep' || e.status === 'freeze') && !e.noStore && e.victim !== undefined) {
           const phantom = opponentOf(e.victim);
-          if (hasAbility(s, phantom, 'adoration')) storeBank(s, phantom, 1, events, registry);
+          if (hasAbility(s, phantom, 'adoration')) storeFor(s, phantom, 'adoration', 1, events, registry);
         }
         break;
       case 'unitDestroyed': {
         if (e.owner === undefined) break;
-        if (hasAbility(s, e.owner, 'techtacles')) storeBank(s, e.owner, 1, events, registry);
-        if (e.spent && hasAbility(s, e.owner, 'stress')) storeBank(s, e.owner, 1, events, registry);
+        if (hasAbility(s, e.owner, 'techtacles')) storeFor(s, e.owner, 'techtacles', 1, events, registry);
+        if (e.spent && hasAbility(s, e.owner, 'stress')) storeFor(s, e.owner, 'stress', 1, events, registry);
         const other = opponentOf(e.owner);
-        if (e.poisoned && hasAbility(s, other, 'bounty')) storeBank(s, other, 1, events, registry);
-        for (const p of PLAYERS) if (hasAbility(s, p, 'copperHoard')) storeBank(s, p, 1, events, registry);
+        if (e.poisoned && hasAbility(s, other, 'bounty')) storeFor(s, other, 'bounty', 1, events, registry);
+        for (const p of PLAYERS) if (hasAbility(s, p, 'copperHoard')) storeFor(s, p, 'copperHoard', 1, events, registry);
         break;
       }
       case 'spike':
-        if (e.owner !== undefined && hasAbility(s, e.owner, 'bounty')) storeBank(s, e.owner, 1, events, registry);
+        if (e.owner !== undefined && hasAbility(s, e.owner, 'bounty')) storeFor(s, e.owner, 'bounty', 1, events, registry);
         break;
       case 'kill':
-        if (e.killerOwner !== e.victimOwner && hasAbility(s, e.killerOwner, 'gather')) storeBank(s, e.killerOwner, 1, events, registry);
+        if (e.killerOwner !== e.victimOwner && hasAbility(s, e.killerOwner, 'gather')) storeFor(s, e.killerOwner, 'gather', 1, events, registry);
         break;
       default:
         break;
@@ -373,7 +387,7 @@ export const bankEndOfTurn = (s: GameState, p: PlayerId, events: GameEvent[], re
   const enemy = opponentOf(p);
   if (hasAbility(s, p, 'bankedHeat')) {
     const n = bodiesOf(s, enemy).filter((u) => (u.status.burn ?? 0) > 0 || (u.status.poisoned ?? 0) > 0).length;
-    if (n > 0) storeBank(s, p, n, events, registry);
+    if (n > 0) storeFor(s, p, 'bankedHeat', n, events, registry);
   }
   if (pl.bankAbility === 'grindstone' && pl.bank >= pl.bankCap) {
     // Repair and Sharpen: the most damaged unit gets Shield 1...
@@ -400,6 +414,8 @@ export const bankEndOfTurn = (s: GameState, p: PlayerId, events: GameEvent[], re
 /** Start of `p`'s turn: Watchful Eye, Spreading Cancer, deferred choices, waiting bursts. */
 export const bankStartOfTurn = (s: GameState, p: PlayerId, events: GameEvent[], registry?: Registry): void => {
   const pl = s.players[p];
+  // +1 Manna every turn (rule-breaker capstone).
+  if (hasCapstone(s, p, 'manaTide')) storeBank(s, p, 1, events, registry);
   if (hasAbility(s, p, 'watchfulEye')) {
     let n = 0;
     for (const l of LANES) {
@@ -407,12 +423,12 @@ export const bankStartOfTurn = (s: GameState, p: PlayerId, events: GameEvent[], 
       if (lane.standaloneFoundation) n++;
       for (const u of laneUnits(lane)) if (u.foundation) n++;
     }
-    if (n > 0) storeBank(s, p, n, events, registry);
+    if (n > 0) storeFor(s, p, 'watchfulEye', n, events, registry);
   }
   if (hasAbility(s, p, 'faithful')) {
     // The faithful gather: 1 for every 2 bodies standing around her.
     const n = Math.floor(bodiesOf(s, p).length / 2);
-    if (n > 0) storeBank(s, p, n, events, registry);
+    if (n > 0) storeFor(s, p, 'faithful', n, events, registry);
   }
   if (pl.bankAbility === 'spreadingCancer') {
     const n = Math.floor(pl.bank / 2);

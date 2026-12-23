@@ -4,6 +4,7 @@ import { MiniCard, type Detail } from '@ui/App';
 import type { RunState } from '@adventure/schema';
 import { canApply } from '@adventure/enhance';
 import { enhanceOffers } from '@adventure/run';
+import { canEnhanceMore, mostEnhanced } from '@adventure/roads';
 import { ownedCardDef } from '@adventure/runRegistry';
 import { attuneCost } from '@adventure/economy';
 import { MAX_DEEPEN } from '@adventure/hero';
@@ -24,6 +25,10 @@ export function EnhanceView({ run, nodeId, onDetail }: { run: RunState; nodeId: 
   if (!node || offers.length === 0) return null;
   const used = node.enhanceUsed === true;
   const discount = aggregateMods(run.relics).enhanceDiscount;
+  // The offer that builds on your most enhanced card is tagged as on your road (One card).
+  const top = mostEnhanced(run.deck);
+  const topBase = top ? registry.cards.get(top.cardId) : undefined;
+  const tagged = top && topBase ? offers.findIndex((o) => canApply(o, topBase)) : -1;
   const priceOf = (o: (typeof offers)[number]): number => Math.round(o.price * discount);
   const buffPrice = offer ? priceOf(offer) : 0;
   const deepened = run.heroUpgrades.filter((u) => u.kind === 'attune').length;
@@ -40,7 +45,7 @@ export function EnhanceView({ run, nodeId, onDetail }: { run: RunState; nodeId: 
           <div className="advrest__tabs">
             {offers.map((o, i) => (
               <button key={i} className={choice === i ? 'advrest__tab advrest__tab--on' : 'advrest__tab'} onClick={() => setChoice(i)}>
-                ✧ {o.label} · ⊙ {priceOf(o)}
+                ✧ {o.label} · ⊙ {priceOf(o)}{i === tagged ? ' · on your road' : ''}
               </button>
             ))}
             {canDeepen && (
@@ -62,7 +67,7 @@ export function EnhanceView({ run, nodeId, onDetail }: { run: RunState; nodeId: 
                   const def = ownedCardDef(registry, owned);
                   const base = registry.cards.get(owned.cardId);
                   if (!def || !base) return null;
-                  const eligible = canApply(offer, base);
+                  const eligible = canApply(offer, base) && canEnhanceMore(run, owned);
                   return (
                     <div key={owned.uid} className={`advshop__slot${eligible ? '' : ' advshop__slot--sold'}`}>
                       <MiniCard card={def} onClick={() => onDetail({ kind: 'card', card: def })} />

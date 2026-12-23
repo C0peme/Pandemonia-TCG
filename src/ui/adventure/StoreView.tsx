@@ -8,6 +8,8 @@ import * as adv from '@adventure/store';
 import { storePowers, storeStock } from '@adventure/run';
 import { powerPrice } from '@adventure/economy';
 import { MAX_POWERS, powerById } from '@adventure/data/powers';
+import { POWER_ROAD } from '@adventure/data/roads';
+import { CardRoadTag, RoadTag } from '@ui/adventure/RoadTag';
 
 export function StoreView({ run, nodeId, onDetail }: { run: RunState; nodeId: string; onDetail: (d: Detail) => void }) {
   const { registry } = useContent();
@@ -27,6 +29,7 @@ export function StoreView({ run, nodeId, onDetail }: { run: RunState; nodeId: st
       <p className="muted">
         Cards of your element ({leader.element}) are cheaper. One card is on sale and one comes enhanced. You may sell one card per visit.
       </p>
+      {node.interest ? <p className="advshop__interest">Your coins earned ⊙ {node.interest} interest on the way in.</p> : null}
       <div className="advpanel__grid">
         {stock.map((slot, idx) => {
           const base = registry.cards.get(slot.cardId);
@@ -41,6 +44,7 @@ export function StoreView({ run, nodeId, onDetail }: { run: RunState; nodeId: st
               {slot.sale && <span className="advshop__tag">Half price</span>}
               {slot.enhancement && <span className="advshop__tag">{slot.enhancement.label}</span>}
               <MiniCard card={card} onClick={() => onDetail({ kind: 'card', card })} />
+              <CardRoadTag card={base} />
               <button
                 className="advshop__buy"
                 disabled={sold || run.coins < price}
@@ -71,6 +75,7 @@ export function StoreView({ run, nodeId, onDetail }: { run: RunState; nodeId: st
                 <span className="advtrain__icon">🐉</span>
                 <span className="advtrain__label">{power.name}</span>
                 <span className="advtrain__desc muted">{power.text} Bites {power.bite}.</span>
+                <RoadTag road={POWER_ROAD} />
               </div>
               <button className="advshop__buy" disabled={taken || full || run.coins < price} onClick={() => adv.buyPower(registry, id)}>
                 {taken ? 'Taken' : full ? 'No room' : `Make the deal · ⊙ ${price}`}
