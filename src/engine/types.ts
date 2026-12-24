@@ -154,6 +154,20 @@ export interface PlayerState {
   /** The leader's bank rules (engine/bank.ts), copied from the leader at setup. */
   bankAbility?: string;
   /**
+   * Extra "when stored" rules borrowed from other leaders' banks (Adventure: powers bought
+   * from Copper Mech, rogue Black Ichor on an enemy). Each is a BANK_ABILITIES id; only its
+   * stored rule applies, never its burst or held level.
+   */
+  bankPowers?: string[];
+  /**
+   * Adventure capstones this player holds (rare run-long rule changes, see
+   * adventure/data/roads.ts): 'overflow', 'duo', 'growthDouble', 'retrigger',
+   * 'manaTide', 'halfBurst', 'echo'. Absent outside Adventure.
+   */
+  capstones?: string[];
+  /** The turn the 'echo' road piece last fired (first on-play effect each turn twice). */
+  echoTurn?: number;
+  /**
    * Save the bank: pay pips from this turn's Manna first and dip into the bank only for
    * the shortfall. Off = pips draw from the bank first (the default rule). Held-level
    * leaders start with it on, so spending never drops them below their level by accident.

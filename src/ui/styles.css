@@ -1798,6 +1798,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .advshop__slot--sold { opacity: 0.5; }
 .advshop__slot--selected { outline: 2px solid var(--accent); border-radius: 8px; }
 .advshop__buy { border: 1px solid var(--line); border-radius: 8px; background: #262935; color: var(--text); padding: 4px 8px; cursor: pointer; }
+.advshop__tag { align-self: flex-start; font-size: 0.75em; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 1px 6px; }
 .advshop__buy:disabled { opacity: 0.5; cursor: default; }
 .advshop__buy:not(:disabled):hover { border-color: var(--accent); }
 .advenh__offer { display: flex; align-items: baseline; gap: 14px; background: #262935; border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
@@ -1843,6 +1844,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 /* Map: elite node accent */
 .advmap__node--trial circle { stroke: #d06bd0; }
 .advmap__node--elite circle { stroke: #e0913a; stroke-width: 3; }
+.advmap__node--infected circle { fill: #1b0f22; stroke-dasharray: 4 3; }
+.advmap__node--infected .advmap__icon { fill: #c49ae6; }
 
 /* Rest site */
 .advrest__tabs { display: flex; gap: 8px; margin: 6px 0 10px; }
@@ -2218,3 +2221,155 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .bankmeter__rules li { margin: 1px 0; }
 .bankmeter__save { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text); cursor: pointer; }
 .card__pip--generic { font-size: 14px; color: #b48cff; }
+.advmap__overgrown { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+
+/* Deep Mist, seeds and run history */
+.advhud__stat--mist { color: #b9c3d6; }
+.advhud__stat--seed { opacity: 0.6; font-size: 0.85em; }
+.advmist__next { background: #22262f; border: 1px solid #4a5263; border-radius: 10px; padding: 8px 12px; margin: 8px auto; max-width: 520px; }
+.advpicker__options { display: flex; gap: 16px; flex-wrap: wrap; margin: 10px 0; }
+.advpicker__options select, .advpicker__options input { background: #262935; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+.advpicker__history { margin-top: 18px; }
+.advpicker__history ul { list-style: none; padding: 0; margin: 6px 0; }
+.advpicker__history li { padding: 3px 0; }
+.advpicker__again { margin-left: 6px; font-size: 0.85em; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line); background: #262935; color: var(--text); cursor: pointer; }
+
+/* ---------------------------------------------------------------------------------
+ * The Wandering Forest: every Adventure screen in the preview's style. Deep greens
+ * under a canopy, candle gold for what you can act on, Ichor violet for infection.
+ * Placed last so it wins over the stone theme for Adventure only.
+ * ------------------------------------------------------------------------------- */
+.adventure {
+  --forest-0: #050a07;
+  --forest-1: #0b1510;
+  --forest-2: #10241a;
+  --forest-3: #163020;
+  --forest-4: #1d3a27;
+  --forest-5: #2b5235;
+  --forest-line: #2f5a3a;
+  --forest-text: #ece6d4;
+  --forest-muted: #a8a294;
+  --forest-gold: #e8bf6a;
+  --forest-gold-hi: #ffe0a0;
+  --ichor: #9a5fc4;
+  --ichor-hi: #dcc2ef;
+  --mist: #7fc08a;
+  color: var(--forest-text);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(232,191,106,0.07), transparent 40%),
+    linear-gradient(180deg, var(--forest-3) 0%, var(--forest-1) 45%, var(--forest-0) 100%);
+  border-radius: 14px;
+  max-width: 1120px;
+}
+.adventure h2, .adventure h3, .advpicker h2, .advpicker h3 { font-family: var(--font-display); color: #f4efe0; letter-spacing: 0.01em; }
+.adventure .muted { color: var(--forest-muted); }
+.adventure .advhud, .adventure .advmap, .adventure .advpanel {
+  background: rgba(6, 14, 10, 0.78);
+  background-image: none;
+  border: 1px solid var(--forest-line);
+  box-shadow: 0 14px 34px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.04);
+}
+.adventure button:not(.btn-end):not(.advmap__node) {
+  border: 1px solid rgba(207,227,218,0.35);
+  background: rgba(0,0,0,0.35);
+  color: #d6e6de;
+  border-radius: 10px;
+}
+.adventure button:not(:disabled):hover { border-color: var(--forest-gold); }
+.adventure .btn-end, .adventure .advbtn--gold {
+  border: 1px solid var(--forest-gold);
+  background: rgba(232,191,106,0.16);
+  color: var(--forest-gold-hi);
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+/* The run bar: labelled figures, as in the preview. */
+.adventure .advhud { gap: 6px 18px; padding: 10px 16px; }
+.adventure .advhud__leader { font-family: var(--font-display); font-weight: 700; color: #f5d78f; }
+.adventure .advhud__stat { color: #c9c1ad; }
+.adventure .advhud__stat--mist { color: var(--mist); }
+.adventure .advhud__abandon { border-color: #6b2f2f !important; color: #e8aaa2 !important; }
+
+/* The map: a dark glade, lit paths, and the planned route in mist green. */
+.advmap--forest { position: relative; }
+.advmap__body { position: relative; display: flex; gap: 14px; align-items: flex-start; }
+.advmap__body .advmap__svg { flex: 1; min-width: 0; }
+.advmap--forest .advmap__edge { stroke: #2a4a33; stroke-width: 2; }
+.advmap--forest .advmap__edge--lit { stroke: var(--forest-gold); stroke-width: 2.5; }
+.advmap--forest .advmap__edge--plan { stroke: #9fe0c8; stroke-width: 3.5; stroke-dasharray: 7 5; }
+.advmap--forest .advmap__node { cursor: pointer; }
+.advmap--forest .advmap__node circle { fill: #10241a; stroke: #3e5a32; }
+.advmap--forest .advmap__node--go circle { stroke: var(--forest-gold); fill: #163020; }
+.advmap--forest .advmap__node--plan circle { stroke: #9fe0c8; stroke-width: 3; }
+.advmap--forest .advmap__node--sel circle { stroke: #fff4d0; stroke-width: 3.5; filter: drop-shadow(0 0 6px rgba(255,224,160,0.6)); }
+.advmap--forest .advmap__node--infected circle { fill: #1b0f22; stroke: var(--ichor); }
+.advmap--forest .advmap__label { fill: #c9c1ad; }
+
+/* A place's full card. */
+.advplace {
+  width: 300px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 16px 16px; border-radius: 14px;
+  border: 1px solid #4f6f4a; background: #0b120d;
+  box-shadow: 0 18px 40px rgba(0,0,0,0.6);
+}
+.advplace--infected { border-color: #7a5a92; background: #0c0a0f; box-shadow: 0 0 0 4px rgba(122,90,146,0.12), 0 18px 40px rgba(0,0,0,0.6); }
+.advplace__top { display: flex; align-items: center; gap: 8px; }
+.advplace__tag { padding: 3px 10px; border-radius: 999px; background: rgba(232,191,106,0.14); color: #f3cf7e; font-size: 12px; font-weight: 600; }
+.advplace--infected .advplace__tag { background: rgba(154,95,196,0.2); color: var(--ichor-hi); }
+.advplace__danger { display: flex; gap: 4px; margin-left: auto; }
+.advplace__pip { width: 22px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); }
+.advplace__pip--on { background: #e07a6a; }
+.adventure .advplace__x { margin-left: 4px; border: none !important; background: none !important; font-size: 18px; line-height: 1; padding: 0 4px; }
+.advplace__title { font-family: var(--font-display); font-size: 22px; font-weight: 700; color: #f4efe0; }
+.advplace__blurb { font-family: var(--font-flavour); font-style: italic; font-size: 14px; color: #c9bfd4; margin-top: -6px; }
+.advplace__lines { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,0.08); border-bottom: 1px solid rgba(255,255,255,0.08); }
+.advplace__line { display: flex; gap: 10px; align-items: baseline; font-size: 14px; }
+.advplace__label { width: 58px; flex-shrink: 0; color: var(--forest-muted); font-size: 13px; }
+.advplace__actions { display: flex; gap: 8px; }
+.advplace__actions .advbtn { flex: 1; min-height: 40px; }
+
+/* The plan's totals. */
+.advplan { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 4px; padding: 10px 14px; border-radius: 12px; border: 1px solid #4f8f7c; background: rgba(6,12,10,0.88); }
+.advplan__title { font-size: 12px; font-weight: 600; color: #9fe0c8; }
+.advplan__line { font-size: 14px; }
+.adventure .advplan__clear { margin-left: auto; font-size: 12px; padding: 2px 10px; }
+
+/* Panels for the store, altar, rest, events and rewards. */
+.adventure .advpanel h2 { font-size: 1.5em; }
+.adventure .advshop__slot { background: rgba(16,36,26,0.6); border: 1px solid #223a29; border-radius: 12px; padding: 8px; }
+.adventure .advshop__slot--sold { opacity: 0.45; }
+.adventure .advshop__buy { background: rgba(232,191,106,0.12); border-color: rgba(232,191,106,0.5) !important; color: var(--forest-gold-hi) !important; }
+.adventure .advrest__tab--on { border-color: var(--forest-gold) !important; background: rgba(232,191,106,0.16) !important; color: var(--forest-gold-hi) !important; }
+.adventure .advcopper { background: rgba(28,22,12,0.85); border: 1px solid #6b5a2e; border-radius: 14px; }
+.adventure .advmist__next { background: rgba(127,192,138,0.08); border-color: #3e7a4c; color: #d8eedc; }
+
+@media (max-width: 860px) {
+  .advmap__body { flex-direction: column; }
+  .advplace { width: auto; align-self: stretch; }
+}
+.advpicker {
+  color: #ece6d4; border-radius: 14px; max-width: 1120px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(232,191,106,0.07), transparent 40%),
+    linear-gradient(180deg, #163020 0%, #0b1510 45%, #050a07 100%);
+}
+.advpicker .muted { color: #a8a294; }
+.advpicker__leader { background: rgba(6,14,10,0.78); border: 1px solid #2f5a3a; color: #ece6d4; }
+.advpicker__leader--sel { border-color: #e8bf6a; box-shadow: 0 0 0 3px rgba(232,191,106,0.18); }
+.advpicker__preview { background: rgba(6,14,10,0.78); border: 1px solid #2f5a3a; border-radius: 12px; padding: 12px 14px; }
+
+/* Roads to a god run: a tag on every card, power, relic and enhancement. */
+.advroad { display: inline-block; align-self: flex-start; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid #3e5a32; color: #b9d8b0; background: rgba(16,36,26,0.7); white-space: nowrap; }
+.advroad--bank { color: #f3cf7e; border-color: #6b5a2e; }
+.advroad--duo { color: #e0b8f0; border-color: #6b4f7a; }
+.advroad--growth { color: #9fe0a8; border-color: #3e7a4c; }
+.advroad--retrigger { color: #9fd0e8; border-color: #3e6a7a; }
+.advroad--ichor { color: #dcc2ef; border-color: #7a5a92; }
+.advroad--onecard { color: #ffe0a0; border-color: #8a6e2e; }
+.advroad--shaping { color: #e8c8a8; border-color: #7a5a3e; }
+.advroad--rulebreaker { color: #ffb0a0; border-color: #7a3e2e; }
+.advcardpick__slot { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.advrelic--capstone { border: 1px solid #e8bf6a; box-shadow: 0 0 0 4px rgba(232,191,106,0.15), 0 0 24px rgba(232,191,106,0.25); }
+.advshop__interest { color: #f3cf7e; }
+.advhud__stat--roads { color: #b9d8b0; }

@@ -4,8 +4,8 @@ import { starterCards, starterLeaders, starterDecks } from '@cards/data/starter'
 import { RULES } from '@engine/constants';
 import { BOSSES, bossForAct, bossById } from '@adventure/data/bosses';
 import { trialById } from '@adventure/trials';
-import { rollEncounter } from '@adventure/encounters';
-import { buildRunRegistry, ENEMY_LEADER_ID } from '@adventure/runRegistry';
+import { buildFight, rollEncounter } from '@adventure/encounters';
+import { startRun } from '@adventure/run';
 import type { MapNode } from '@adventure/schema';
 
 const base = buildRegistry(starterCards, starterLeaders);
@@ -45,49 +45,25 @@ describe('boss curses (energyOverride / turnCardMod)', () => {
   });
 });
 
-describe('boss heroPowerOverride', () => {
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip("Ring Leader's Modification also relocates the leader-unit, without mutating the base leader", () => {
-    const boss = bossById('ringleader-executioner')!;
-    const baseLeader = base.leaders.get('ringleader')!;
-    const before = JSON.stringify(baseLeader.heroPower!);
-    const overridden = boss.heroPowerOverride!(structuredClone(baseLeader.heroPower!));
-    expect(overridden.effects.some((e) => e.kind === 'move' && e.target === 'leaderUnit')).toBe(true);
-    expect(overridden.effects).toHaveLength(baseLeader.heroPower!.effects.length + 1);
-    expect(JSON.stringify(baseLeader.heroPower!)).toBe(before); // untouched
+describe('boss banks (the Manna version of a boss power)', () => {
+  it('Ring Leader, Cleath and Autopus carry a bank dial and no skill rewrite', () => {
+    for (const id of ['ringleader-executioner', 'cleath-architect', 'autopus-overflow']) {
+      const boss = bossById(id)!;
+      expect(boss.bank, id).toBeTruthy();
+      expect(boss.heroPowerOverride, id).toBeUndefined();
+    }
   });
 
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip("Cleath's Fortify also grants +1 attack alongside its HP", () => {
-    const boss = bossById('cleath-architect')!;
-    const baseLeader = base.leaders.get('cleath')!;
-    const overridden = boss.heroPowerOverride!(structuredClone(baseLeader.heroPower!));
-    const buffEffect = overridden.effects.find((e) => e.kind === 'buff')!;
-    expect(buffEffect.stat).toEqual({ attack: 1, hp: 2 });
-    expect(baseLeader.heroPower!.effects.find((e) => e.kind === 'buff')!.stat).toEqual({ hp: 2 }); // untouched
-  });
-
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip("Autopus's Fallback Code summons a Techtacle instead of a Mechanical Failure", () => {
-    const boss = bossById('autopus-overflow')!;
-    const baseLeader = base.leaders.get('autopus')!;
-    const overridden = boss.heroPowerOverride!(structuredClone(baseLeader.heroPower!));
-    const summonEffect = overridden.effects.find((e) => e.kind === 'summon')!;
-    expect(summonEffect.cardId).toBe('critter-elite');
-    expect(baseLeader.heroPower!.effects.find((e) => e.kind === 'summon')!.cardId).toBe('critter-token'); // untouched
-  });
-
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('applies cleanly through buildRunRegistry as the ENEMY leader, never leaking to the player copy', () => {
-    const boss = bossById('ringleader-executioner')!;
-    const reg = buildRunRegistry(base, {
-      deck: [], enemyLeaderId: boss.leaderId, enemyLeaderHp: 20, enemyHeroPowerOverride: boss.heroPowerOverride,
-    });
-    const enemy = reg.leaders.get(ENEMY_LEADER_ID)!;
-    expect(enemy.heroPower!.effects.some((e) => e.kind === 'move' && e.target === 'leaderUnit')).toBe(true);
-    // The player's own copy of the same leader (if they picked Ring Leader) keeps the base power.
-    const playerCopy = reg.leaders.get('ringleader')!;
-    expect(playerCopy.heroPower!.effects.some((e) => e.kind === 'move')).toBe(false);
+  it('applies to the enemy seat in buildFight, never the player', () => {
+    // Find a run seed whose act 1 boss is Autopus (bank 1 less).
+    const bossOf = (seed: number) => Object.values(startRun('kedou', seed).map.nodes).find((n) => n.kind === 'boss')!;
+    let seed = 1;
+    while (bossForAct(bossOf(seed).seed, 1).id !== 'autopus-overflow') seed++;
+    const run = startRun('kedou', seed);
+    const bossNode = bossOf(seed);
+    const { initial } = buildFight(base, run, bossNode.id, 1);
+    expect(initial.players[1].bankCap).toBe(base.leaders.get('autopus')!.bank.capacity - 1);
+    expect(initial.players[0].bankCap).toBe(base.leaders.get('kedou')!.bank.capacity);
   });
 });
 

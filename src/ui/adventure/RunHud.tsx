@@ -5,8 +5,13 @@ import { ELEMENT_SYMBOL } from '@ui/ElementRune';
 import type { RunState } from '@adventure/schema';
 import { ownedCardDef } from '@adventure/runRegistry';
 import { relicById } from '@adventure/data/relics';
+import { powerById } from '@adventure/data/powers';
 import { COPPER_MECH_HP, COPPER_MECH_ICON, COPPER_MECH_NAME } from '@adventure/data/copperMech';
 import * as adv from '@adventure/store';
+import { activeMist } from '@adventure/run';
+import { roadsTaken } from '@adventure/roads';
+import { capstoneById, roadById } from '@adventure/data/roads';
+import { mistRuleById } from '@adventure/data/mist';
 
 /** Persistent strip above every non-combat Adventure screen: act, coins, deck drawer. */
 export function RunHud({ run, onDetail }: { run: RunState; onDetail: (d: Detail) => void }) {
@@ -32,6 +37,33 @@ export function RunHud({ run, onDetail }: { run: RunState; onDetail: (d: Detail)
       {run.copperBest > 0 && (
         <span className="advhud__stat" title={`Best damage dealt to ${COPPER_MECH_NAME}: ${run.copperBest} of ${COPPER_MECH_HP}.`}>
           {COPPER_MECH_ICON} {run.copperBest}
+        </span>
+      )}
+      {run.powers.length > 0 && (
+        <span className="advhud__stat" title={`Copper Mech's deals: ${run.powers.map((id) => powerById(id)?.name ?? id).join(', ')}. Lose a fight and he takes the newest back.`}>
+          🐉 {run.powers.map((id) => powerById(id)?.name ?? id).join(' · ')}
+        </span>
+      )}
+      {run.copperPowers.length > 0 && (
+        <span className="advhud__stat" title={`Powers Copper Mech has gained: ${run.copperPowers.map((id) => powerById(id)?.name ?? id).join(', ')}.`}>
+          {COPPER_MECH_ICON}+{run.copperPowers.length}
+        </span>
+      )}
+      {activeMist(run).length > 0 && (
+        <span
+          className="advhud__stat advhud__stat--mist"
+          title={`Deep Mist${run.mistLevel ? ` level ${run.mistLevel}` : ''}: ${activeMist(run).map((id) => `${mistRuleById(id)?.name}: ${mistRuleById(id)?.text}`).join(' ')}`}
+        >
+          🌫 {activeMist(run).length}
+        </span>
+      )}
+      <span className="advhud__stat advhud__stat--seed" title="This forest's seed. Start a new run from it to replay the same forest.">
+        # {run.seed}
+      </span>
+      {roadsTaken(registry, run).length > 0 && (
+        <span className="advhud__stat advhud__stat--roads" title={`Roads to a god run. Capstones held: ${run.capstones.map((id) => capstoneById(id)?.name ?? id).join(', ') || 'none'}.`}>
+          Roads {roadsTaken(registry, run).slice(0, 3).map((r) => `${roadById(r.road)?.name} ${r.level}`).join(' · ')}
+          {run.capstones.length > 0 && ` ✷${run.capstones.length}`}
         </span>
       )}
       {run.adventureWon && <span className="advhud__stat advhud__stat--won" title="You destroyed the Copper Mech.">♛ VICTOR</span>}

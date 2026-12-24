@@ -18,6 +18,7 @@
  * only — they belong to that player and fire once per round at their own turn end. Freeze
  * duration also ticks here.
  */
+import { hasCapstone } from '@engine/capstones';
 import { LANES, RULES, type LaneId } from '@engine/constants';
 import { buffUnit, laneUnits } from '@engine/board';
 import { applyFoundation } from '@engine/foundation';
@@ -97,6 +98,8 @@ export const resolveEndOfTurn = (
     if (u.keywords.growth) {
       const before = { a: u.attack, h: u.maxHp };
       buffUnit(u, u.keywords.growth, events);
+      // Every growth gain is doubled (Growth capstone).
+      if (hasCapstone(s, player, 'growthDouble')) buffUnit(u, u.keywords.growth, events);
       events.push({ t: 'growth', iid: u.iid, attack: u.attack - before.a, hp: u.maxHp - before.h });
     }
   }

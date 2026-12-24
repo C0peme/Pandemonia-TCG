@@ -21,16 +21,18 @@
  * to be a reasonable, unexciting player so the numbers track content changes rather than
  * cleverness, and it is swappable so two policies can be compared on one build.
  */
+import { MAX_POWERS } from '@adventure/data/powers';
+import { powerPrice } from '@adventure/economy';
 import type { Registry } from '@cards/registry';
 import type { Element } from '@cards/schema';
 import type { MapNode, OwnedCard, RunState } from '@adventure/schema';
 import { playOutGame } from '@engine/sim';
 import { makeRoller, subSeed, type Roller } from '@adventure/seed';
 import { buildFight } from '@adventure/encounters';
-import { buyPrice, rollStoreOffer, attuneCost } from '@adventure/economy';
-import { rollEnhanceOffer, canApply } from '@adventure/enhance';
+import { attuneCost } from '@adventure/economy';
+import { canApply } from '@adventure/enhance';
 import { aggregateMods } from '@adventure/relics';
-import { eventForNode } from '@adventure/data/events';
+import { eventStep, type EventChoice } from '@adventure/data/events';
 import {
   startRun,
   reachableNodeIds,
@@ -43,12 +45,20 @@ import {
   leaveNode,
   buyCard,
   applyEnhancement,
+  enhanceOffers,
+  storeStock,
   enhanceAttune,
   restHeal,
   restCardOffer,
   restTakeCard,
   restKindle,
   chooseEventOption,
+  buyPower,
+  pickIchor,
+  takeCapstone,
+  storePowers,
+  eventAt,
+  eventChoiceOpen,
 } from '@adventure/run';
 
 /** One fight as it happened, in run order. */
@@ -177,18 +187,24 @@ export const DEFAULT_POLICY: RunPolicy = {
   event: (run, legal, roll) => {
     // A duel is a free fight when healthy and a run-ender when not, so the one thing this
     // policy is careful about is walking into combat on low HP.
-    const safe = legal.filter((i) => eventForNode(nodeSeedFor(run)).choices[i]!.outcome.kind !== 'combat');
+    const safe = legal.filter((i) => !choiceCanFight(run, i));
     const pool = run.hp / run.maxHp < HP_AVOID_RISK && safe.length > 0 ? safe : legal;
     return pool.length > 1 ? roll.pick(pool) : pool[0]!;
   },
 };
 
-/** The seed of the node the run is currently parked on (events read their content from it). */
-const nodeSeedFor = (run: RunState): number => {
+/** Can this choice on the current event step start a fight (directly or by chance)? */
+const choiceCanFight = (run: RunState, i: number): boolean => {
   const p = run.phase;
-  if (p.t !== 'event') return 0;
-  return run.map.nodes[p.nodeId]?.seed ?? 0;
+  if (p.t !== 'event') return false;
+  const at = run.map.nodes[p.nodeId];
+  const event = at ? eventAt(run, at.id) : undefined;
+  if (!at || !event) return false;
+  const c: EventChoice | undefined = eventStep(event, at.eventPath ?? []).choices[i];
+  const all = [...(c?.effects ?? []), ...(c?.chance?.onWin ?? []), ...(c?.chance?.onLose ?? [])];
+  return all.some((e) => e.kind === 'combat');
 };
+
 
 export interface RunSimOptions {
   /** Stop once this act's boss is cleared. */
@@ -206,6 +222,9 @@ export interface RunSimOptions {
 }
 
 /** Hard ceiling on reducer steps, so a policy that stops making progress ends the run. */
+/** Coins a run keeps after buying one of Copper Mech's powers (sim policy). */
+const POWER_SPARE_COINS = 60;
+
 const STEP_GUARD = 4000;
 
 /**
@@ -291,6 +310,8 @@ export const simulateRun = (
         // the loop re-enters this case until the phase is clean.
         if (p.unlock) { run = claimUnlock(run); break; }
         if (p.relicChoices?.length) { run = pickRelic(run, policy.pickRelic(run, p.relicChoices)); break; }
+        if (p.capstoneChoice) { run = takeCapstone(run); break; }
+        if (p.ichorChoices?.length) { run = pickIchor(run, p.ichorChoices[0]!); break; }
         if (p.cardChoices?.length) {
           const take = policy.takeRewardCard(run, p.cardChoices, base);
           run = take ? pickRewardCard(run, take) : skipRewardCard(run);
@@ -304,6 +325,16 @@ export const simulateRun = (
 
       case 'store': {
         run = settle(run, shopAtStore(run, base));
+        // Copper Mech's deal: an ordinary player takes one when it leaves coins to spare.
+        if (run.powers.length < MAX_POWERS && run.coins >= powerPrice(run.act) + POWER_SPARE_COINS) {
+          const [offer] = storePowers(run, base, run.phase.t === 'store' ? run.phase.nodeId : '');
+          if (offer) run = buyPower(run, base, offer);
+        }
+        run = leaveNode(run);
+        break;
+      }
+
+      case 'bound': {
         run = leaveNode(run);
         break;
       }
@@ -322,21 +353,16 @@ export const simulateRun = (
 
       case 'event': {
         const at = run.map.nodes[run.phase.nodeId]!;
-        const event = eventForNode(at.seed);
-        const legal = event.choices
-          .map((c, i) => ({ c, i }))
-          .filter(({ c }) => {
-            if (c.cost !== undefined && run.coins < c.cost) return false;
-            if (c.requiresDeck !== undefined && run.deck.length < c.requiresDeck) return false;
-            if (c.outcome.kind === 'sacrificeEnhance' && run.deck.length < 3) return false;
-            return true;
-          })
-          .map(({ i }) => i);
+        // Resolved: its result line is showing, so leave.
+        if (at.eventResult !== undefined) { run = leaveNode(run); break; }
+        const event = eventAt(run, at.id)!;
+        const step = eventStep(event, at.eventPath ?? []);
+        const legal = step.choices.map((c, i) => ({ c, i })).filter(({ c }) => eventChoiceOpen(run, c)).map(({ i }) => i);
         if (legal.length === 0) { run = leaveNode(run); break; }
         const before = run;
         run = settle(run, chooseEventOption(run, base, policy.event(run, legal, roll)));
-        // An event that routed into a fight leaves the phase on 'combat'; one that
-        // resolved returns to the map on its own. A no-op means the choice was refused.
+        // A second step stays on 'event'; a fight or shop moves the phase. A no-op means
+        // the choice was refused.
         if (run === before) { run = leaveNode(run); }
         break;
       }
@@ -380,19 +406,15 @@ const shopAtStore = (run: RunState, base: Registry): RunState => {
   if (!at || !leader) return run;
   let cur = run;
   for (let guard = 0; guard < 16; guard++) {
-    const mods = aggregateMods(cur.relics);
-    const offer = rollStoreOffer(base, at.seed, leader.element, mods.extraStoreSlots);
+    const stock = storeStock(cur, base, at.id);
     const bought = new Set(cur.map.nodes[at.id]?.bought ?? []);
     let bestIdx = -1;
     let bestPrice = -1;
-    offer.forEach((cardId, idx) => {
+    stock.forEach((slot, idx) => {
       if (bought.has(idx)) return;
-      const card = base.cards.get(cardId);
-      if (!card) return;
-      const price = buyPrice(card, leader.element, mods);
       // Price tracks cost tracks power under this pricing model, so "most expensive
       // affordable" is the same greedy rule a player follows at a shop.
-      if (price <= cur.coins && price > bestPrice) { bestPrice = price; bestIdx = idx; }
+      if (slot.price <= cur.coins && slot.price > bestPrice) { bestPrice = slot.price; bestIdx = idx; }
     });
     if (bestIdx < 0) break;
     const next = buyCard(cur, base, bestIdx);
@@ -408,11 +430,11 @@ const upgradeAtEnhance = (run: RunState, base: Registry): RunState => {
   const at = run.map.nodes[run.phase.nodeId];
   const leader = base.leaders.get(run.leaderId);
   if (!at || !leader) return run;
-  const offer = rollEnhanceOffer(at.seed, run.act);
-  const price = Math.round(offer.price * aggregateMods(run.relics).enhanceDiscount);
-  if (run.coins >= price) {
-    // Put the buff on the biggest card it legally fits: an enhancement on a one-drop is
-    // the same price as one on a finisher.
+  // Try the place's choices in order: buff the biggest card the choice legally fits, since
+  // an enhancement on a one-drop is the same price as one on a finisher.
+  for (const [choice, offer] of enhanceOffers(run, at.id).entries()) {
+    const price = Math.round(offer.price * aggregateMods(run.relics).enhanceDiscount);
+    if (run.coins < price) continue;
     const eligible = run.deck
       .filter((c: OwnedCard) => {
         const card = base.cards.get(c.cardId);
@@ -421,7 +443,7 @@ const upgradeAtEnhance = (run: RunState, base: Registry): RunState => {
       .sort((a, b) => cardWeight(base, b.cardId) - cardWeight(base, a.cardId));
     const target = eligible[0];
     if (target) {
-      const next = applyEnhancement(run, base, target.uid);
+      const next = applyEnhancement(run, base, target.uid, choice);
       if (next !== run) return next;
     }
   }

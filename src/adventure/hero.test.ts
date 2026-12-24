@@ -3,7 +3,7 @@ import { buildRegistry } from '@cards/registry';
 import { starterCards, starterLeaders } from '@cards/data/starter';
 import {
   applyHeroUpgrades, applicableUpgrades, leaderUpgrade, hasUnique,
-  heroStateMods, applyHeroModsToState, LEADER_UPGRADES,
+  heroStateMods, applyHeroModsToState, LEADER_UPGRADES, MAX_DEEPEN,
 } from '@adventure/hero';
 import { ADVENTURE_STARTERS } from '@adventure/data/starters';
 import { initGame } from '@engine/setup';
@@ -15,109 +15,61 @@ const leader = (id: string): Leader => base.leaders.get(id)!;
 const freshState = () => initGame({ registry: base, decks: [starterDecks[1]!, starterDecks[3]!], seed: 1 });
 
 describe('LEADER_UPGRADES coverage', () => {
-  // The point of the rework: the old generic trio reached 13/9/1 leaders, leaving four
-  // leaders (Aleph, Autopus, Noctua, Naife) with no path once their power hit 0 energy.
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('gives every playable leader exactly one unique upgrade', () => {
+  it('gives every playable leader exactly one unique, a bank dial', () => {
     for (const l of starterLeaders) {
       if (!ADVENTURE_STARTERS[l.id]) continue;
-      expect(LEADER_UPGRADES[l.id], `no unique upgrade for ${l.id}`).toBeTruthy();
+      const up = LEADER_UPGRADES[l.id];
+      expect(up, `no unique upgrade for ${l.id}`).toBeTruthy();
+      expect(up!.bank, `${l.id} has no bank dial`).toBeTruthy();
       expect(applicableUpgrades(l.id, [])).toContain('unique');
     }
   });
 
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('offers attune to everyone always, and unique only until taken', () => {
+  it('offers the unique only until taken, and Deepen at most twice', () => {
     expect(applicableUpgrades('orsyric', [])).toEqual(['unique', 'attune']);
     const taken = applicableUpgrades('orsyric', [{ kind: 'unique' }]);
     expect(taken).not.toContain('unique');
     expect(taken).toContain('attune');
-    // Attune never runs out, however many are already owned.
-    const many = Array.from({ length: 6 }, () => ({ kind: 'attune', element: 'fire' }) as const);
-    expect(applicableUpgrades('orsyric', many)).toContain('attune');
+    const two = Array.from({ length: MAX_DEEPEN }, () => ({ kind: 'attune', element: 'fire' }) as const);
+    expect(applicableUpgrades('orsyric', two)).not.toContain('attune');
   });
 
-  it('has no unique for an unknown leader, but still allows attune', () => {
+  it('has no unique for an unknown leader, but still allows Deepen', () => {
     expect(leaderUpgrade('nope')).toBeUndefined();
     expect(applicableUpgrades('nope', [])).toEqual(['attune']);
   });
 });
 
 describe('applyHeroUpgrades', () => {
-  it('is a no-op until the unique is bought, and never mutates the base leader', () => {
+  it('leaves the registry leader alone (the dial lives on the opening state)', () => {
     const l = leader('orsyric');
     expect(applyHeroUpgrades(l, [])).toBe(l);
-    expect(applyHeroUpgrades(l, [{ kind: 'attune', element: 'fire' }])).toBe(l);
-    const before = structuredClone(l.heroPower!);
-    applyHeroUpgrades(l, [{ kind: 'unique' }]);
-    expect(l.heroPower!).toEqual(before);
+    expect(applyHeroUpgrades(l, [{ kind: 'unique' }])).toBe(l);
+  });
+});
+
+describe('unique bank dials', () => {
+  it('a burst leader holds 1 less, so the burst comes sooner', () => {
+    const state = freshState(); // seat 0 is Orsyric
+    const before = state.players[0].bankCap;
+    applyHeroModsToState(state, heroStateMods('orsyric', [{ kind: 'unique' }]));
+    expect(state.players[0].bankCap).toBe(before - 1);
   });
 
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('drops the authored text so the UI derives an accurate line', () => {
-    expect(applyHeroUpgrades(leader('orsyric'), [{ kind: 'unique' }]).heroPower!.text).toBeUndefined();
+  it('a held-level leader starts each fight with Manna stored', () => {
+    const state = freshState();
+    state.players[0].bankCap = 6;
+    applyHeroModsToState(state, heroStateMods('cleath', [{ kind: 'unique' }]));
+    expect(state.players[0].bank).toBe(3);
   });
 
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('Kedou — Steam Pressure raises Burn 2 → 3 without adding an effect', () => {
-    const l = leader('kedou');
-    const up = applyHeroUpgrades(l, [{ kind: 'unique' }]);
-    expect(up.heroPower!.effects).toHaveLength(l.heroPower!.effects.length);
-    expect(up.heroPower!.effects.find((e) => e.kind === 'applyStatus' && e.status === 'burn')?.amount).toBe(3);
+  it('Corpselock holds 2 more', () => {
+    expect(heroStateMods('corpselock', [{ kind: 'unique' }]).bankCapDelta).toBe(2);
   });
 
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('Phantom — Veil of Silence adds a SECOND sleep effect (its own target)', () => {
-    const l = leader('phantom');
-    const up = applyHeroUpgrades(l, [{ kind: 'unique' }]);
-    expect(up.heroPower!.effects.filter((e) => e.kind === 'applyStatus' && e.status === 'sleep')).toHaveLength(2);
-    expect(up.heroPower!.effects.length).toBe(l.heroPower!.effects.length + 1);
-  });
-
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('Ring Leader — Busy Schedule removes the HP cost and adds the portal move', () => {
-    const l = leader('ringleader');
-    expect(l.heroPower!.hpCost).toBe(1); // precondition
-    const up = applyHeroUpgrades(l, [{ kind: 'unique' }]);
-    expect(up.heroPower!.hpCost).toBeUndefined();
-    expect(up.heroPower!.effects.some((e) => e.kind === 'move' && e.target === 'leaderUnit')).toBe(true);
-  });
-
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('Autopus — Integer Overflow swaps the summon to the elite token', () => {
-    const up = applyHeroUpgrades(leader('autopus'), [{ kind: 'unique' }]);
-    expect(up.heroPower!.effects.find((e) => e.kind === 'summon')?.cardId).toBe('critter-elite');
-    expect(base.cards.has('critter-elite')).toBe(true);
-  });
-
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('Cleath — The Architect adds attack alongside the existing HP buff', () => {
-    const up = applyHeroUpgrades(leader('cleath'), [{ kind: 'unique' }]);
-    expect(up.heroPower!.effects.find((e) => e.kind === 'buff')?.stat).toEqual({ hp: 2, attack: 1 });
-  });
-
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('Noctua — Curse Bound keeps Growth and adds Zombified', () => {
-    const buff = applyHeroUpgrades(leader('noctua'), [{ kind: 'unique' }]).heroPower!.effects.find((e) => e.kind === 'buff');
-    expect(buff?.keywords?.growth).toEqual({ attack: 1, hp: 1 });
-    expect(buff?.keywords?.zombified).toBe(true);
-  });
-
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('Naife — Shell Network keeps the enemy move and adds an ally move', () => {
-    const up = applyHeroUpgrades(leader('naife'), [{ kind: 'unique' }]);
-    const moves = up.heroPower!.effects.filter((e) => e.kind === 'move');
-    expect(moves.map((m) => m.target).sort()).toEqual(['ally', 'enemy']);
-  });
-
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip("every unique produces a non-empty, well-formed effect list", () => {
-    for (const l of starterLeaders) {
-      if (!LEADER_UPGRADES[l.id]) continue;
-      const up = applyHeroUpgrades(l, [{ kind: 'unique' }]);
-      expect(up.heroPower!.effects.length, l.id).toBeGreaterThan(0);
-      for (const e of up.heroPower!.effects) expect(typeof e.kind, `${l.id}: ${JSON.stringify(e)}`).toBe('string');
-    }
+  it('does nothing until the unique is owned', () => {
+    const mods = heroStateMods('orsyric', []);
+    expect([mods.bankCapDelta, mods.startBank]).toEqual([0, 0]);
   });
 });
 
@@ -138,7 +90,7 @@ describe('heroStateMods', () => {
   it("carries a unique's cost discount only once the unique is bought", () => {
     expect(heroStateMods('naife', []).costMods).toEqual({});
     expect(heroStateMods('naife', [{ kind: 'unique' }]).costMods).toEqual({ environment: -1 });
-    // A leader whose unique is purely power-level contributes no cost mods.
+    // A leader whose unique is only a bank dial contributes no cost mods.
     expect(heroStateMods('kedou', [{ kind: 'unique' }]).costMods).toEqual({});
   });
 
@@ -147,7 +99,8 @@ describe('heroStateMods', () => {
     const beforeFire = state.players[0].bankCap;
     const oppFire = state.players[1].bankCap;
     applyHeroModsToState(state, heroStateMods('naife', [{ kind: 'unique' }, { kind: 'attune', element: 'fire' }]));
-    expect(state.players[0].bankCap).toBe(beforeFire + 1); // attunes widen the one bank
+    // A Deepen widens the one bank by 1 and Naife's dial takes 1 off again.
+    expect(state.players[0].bankCap).toBe(beforeFire);
     // The discount lives on the PERSISTENT costBase so it survives turn-end (the bug it
     // fixes was a one-turn-only discount when it lived on costMods).
     expect(state.players[0].costBase?.environment).toBe(-1);

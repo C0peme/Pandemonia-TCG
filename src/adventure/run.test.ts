@@ -3,12 +3,12 @@ import { buildRegistry } from '@cards/registry';
 import { starterCards, starterLeaders } from '@cards/data/starter';
 import {
   startRun, pickNode, resolveCombat, pickRelic, pickRewardCard, skipRewardCard, leaveNode,
-  buyCard, sellCard, applyEnhancement, enhanceAttune, restHeal, restCardOffer, restTakeCard, restKindle, claimUnlock, chooseEventOption, reachableNodeIds,
+  buyCard, sellCard, storeStock, applyEnhancement, enhanceAttune, restHeal, restCardOffer, restTakeCard, restKindle, claimUnlock, chooseEventOption, reachableNodeIds,
 } from '@adventure/run';
 import { parseRun, type MapNode, type RunState } from '@adventure/schema';
-import { rollStoreOffer, buyPrice, combatReward, attuneCost, restHealAmount, kindleHealAmount, ECON } from '@adventure/economy';
+import { combatReward, attuneCost, restHealAmount, kindleHealAmount, ECON } from '@adventure/economy';
 import { rollEnhanceOffer, canApply } from '@adventure/enhance';
-import { eventForNode } from '@adventure/data/events';
+import { EVENTS, eventForNode } from '@adventure/data/events';
 import { SIGNATURE_UPGRADES } from '@adventure/hero';
 import { ADVENTURE_STARTERS } from '@adventure/data/starters';
 
@@ -116,25 +116,24 @@ describe('run reducer', () => {
     expect(leaveNode(skipped).phase).toEqual({ t: 'map' });
   });
 
-  it('store: buys once per slot, sells once per visit, never sells the last card', () => {
+  it('store: buys once per slot, sells once per visit, never sells below the floor', () => {
     let run = teleportTo(startRun('orsyric', 42), 'store');
     expect(run.phase.t).toBe('store');
     const nodeId = (run.phase as { nodeId: string }).nodeId;
-    const at = run.map.nodes[nodeId]!;
-    const leader = registry.leaders.get('orsyric')!;
-    const offer = rollStoreOffer(registry, at.seed, leader.element);
+    const stock = storeStock(run, registry, nodeId);
     // Pick the first slot the starting purse can actually afford. The offer is rolled from the
     // whole card pool, so WHICH slot is affordable shifts every time a card is added to the
     // game — hardcoding slot 0 made this test fail for an unrelated reason. The rule under test
     // is one-buy-per-slot; refusing an unaffordable card is correct behaviour, tested elsewhere.
-    const slot = offer.findIndex((id) => buyPrice(registry.cards.get(id)!, leader.element) <= run.coins);
+    const slot = stock.findIndex((s) => s.price <= run.coins);
     expect(slot).toBeGreaterThanOrEqual(0);
-    const price = buyPrice(registry.cards.get(offer[slot]!)!, leader.element);
+    const price = stock[slot]!.price;
 
     const deckBefore = run.deck.length;
     run = buyCard(run, registry, slot);
     expect(run.deck.length).toBe(deckBefore + 1);
-    expect(run.coins).toBe(ECON.STARTING_COINS - price);
+    // Coins carried in earn interest on the way into the store.
+    expect(run.coins).toBe(ECON.STARTING_COINS + (run.map.nodes[nodeId]!.interest ?? 0) - price);
     // Same slot can't be bought twice.
     expect(buyCard(run, registry, slot)).toBe(run);
 
@@ -143,6 +142,10 @@ describe('run reducer', () => {
     expect(sold.coins).toBeGreaterThan(run.coins);
     // Only one sale per visit.
     expect(sellCard(sold, registry, sold.deck[0]!.uid)).toBe(sold);
+    // At the 18-card floor nothing can be sold.
+    expect(sold.deck.length).toBe(ECON.DECK_FLOOR);
+    const fresh = teleportTo(startRun('orsyric', 42), 'store');
+    expect(sellCard(fresh, registry, fresh.deck[0]!.uid)).toBe(fresh);
   });
 
   it('enhance: applies the rolled offer to an eligible card once, for coins', () => {
@@ -163,8 +166,7 @@ describe('run reducer', () => {
     expect(applyEnhancement({ ...run, coins: 0 }, registry, eligible!.uid)).toMatchObject({ coins: 0 });
   });
 
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('beating the boss starts the next act with deck and coins preserved', () => {
+  it('beating the boss starts the next act with deck and coins preserved', () => {
     let run = startRun('orsyric', 7);
     // Teleport to the boss: make it reachable from the current (null) position.
     run = { ...run, map: structuredClone(run.map) };
@@ -266,7 +268,9 @@ describe('run reducer', () => {
 
   it('rest site: kindle burns 2 cards for a bigger heal than plain Rest, one per visit', () => {
     const base = { ...startRun('orsyric', 42, registry), hp: 4, coins: 0 };
-    const run = teleportTo(base, 'rest');
+    // Kindle can't take the deck below the 18-card floor, so give it two spare cards.
+    const padded = { ...base, deck: [...base.deck, { uid: 'pad1', cardId: base.deck[0]!.cardId, enhancements: [] }, { uid: 'pad2', cardId: base.deck[0]!.cardId, enhancements: [] }] };
+    const run = teleportTo(padded, 'rest');
     const [c1, c2] = run.deck;
     const kindled = restKindle(run, c1!.uid, c2!.uid);
     expect(kindled.deck.length).toBe(run.deck.length - 2);
@@ -285,35 +289,45 @@ describe('run reducer', () => {
     expect(restKindle(full, full.deck[0]!.uid, full.deck[1]!.uid)).toBe(full);
     // Same card twice is rejected.
     expect(restKindle(run, run.deck[0]!.uid, run.deck[0]!.uid)).toBe(run);
-    // Deck too small to survive the burn (needs >= 3 owned, 1 must remain).
-    const thin = { ...run, deck: run.deck.slice(0, 2) };
+    // A deck at the 18-card floor can't burn.
+    const thin = { ...run, deck: run.deck.slice(0, ECON.DECK_FLOOR + 1) };
     expect(restKindle(thin, thin.deck[0]!.uid, thin.deck[1]!.uid)).toBe(thin);
   });
 
-  it('event: coin choices adjust coins; combat choice routes to a fight; one choice per node', () => {
-    // Find an event whose first choice is a plain coin gain.
+  it('events: drawn once per run, a second step, a result to read, and fights routed here', () => {
+    // Entering an event node draws its event and records it as seen.
     let run = teleportTo(startRun('orsyric', 7), 'event', { seed: 100 });
     expect(run.phase.t).toBe('event');
     const nodeId = (run.phase as { nodeId: string }).nodeId;
-    const event = eventForNode(run.map.nodes[nodeId]!.seed);
-    const coinIdx = event.choices.findIndex((c) => c.outcome.kind === 'coins' && !c.cost);
-    if (coinIdx >= 0) {
-      const amt = (event.choices[coinIdx]!.outcome as { amount: number }).amount;
-      const after = chooseEventOption(run, registry, coinIdx);
-      expect(after.coins).toBe(run.coins + amt);
-      expect(after.phase).toEqual({ t: 'map' });
-      expect(chooseEventOption(after, registry, 0)).toBe(after); // node consumed
-    }
 
-    // A combat-outcome choice routes into a fight.
-    const combatEv = teleportTo(startRun('orsyric', 7), 'event', { seed: 0 });
-    const evId = (combatEv.phase as { nodeId: string }).nodeId;
-    const ev = eventForNode(combatEv.map.nodes[evId]!.seed);
-    const cIdx = ev.choices.findIndex((c) => c.outcome.kind === 'combat');
-    if (cIdx >= 0) {
-      const fighting = chooseEventOption(combatEv, registry, cIdx);
-      expect(fighting.phase.t).toBe('combat');
-    }
+    // Force a known event: the King's Moats (one chance choice) on this node.
+    run = { ...run, map: { ...run.map, nodes: { ...run.map.nodes, [nodeId]: { ...run.map.nodes[nodeId]!, eventId: 'kings-moats' } } } };
+    const after = chooseEventOption(run, registry, 0);
+    expect(after.coins).toBe(run.coins + 60); // both outcomes pay 60
+    expect(after.phase.t).toBe('event');
+    expect(after.map.nodes[nodeId]!.eventResult).toBeTruthy();
+    expect(chooseEventOption(after, registry, 0)).toBe(after); // resolved
+    expect(leaveNode(after).phase).toEqual({ t: 'map' });
+
+    // Gambler's Cup: the stake opens a second step.
+    const cup = { ...run, coins: 100, map: { ...run.map, nodes: { ...run.map.nodes, [nodeId]: { ...run.map.nodes[nodeId]!, eventId: 'gamblers-cup' } } } };
+    const staked = chooseEventOption(cup, registry, 0);
+    expect(staked.coins).toBe(50);
+    expect(staked.map.nodes[nodeId]!.eventPath).toEqual([0]);
+    expect(staked.map.nodes[nodeId]!.eventResult).toBeUndefined();
+    const back = chooseEventOption(staked, registry, 1);
+    expect(back.coins).toBe(100);
+
+    // The duelist routes into a fight that pays like a Trial.
+    const duel = { ...run, map: { ...run.map, nodes: { ...run.map.nodes, [nodeId]: { ...run.map.nodes[nodeId]!, eventId: 'copied-duelist' } } } };
+    const fighting = chooseEventOption(duel, registry, 0);
+    expect(fighting.phase.t).toBe('combat');
+    expect(fighting.map.nodes[nodeId]!.eventFight).toBe('trial');
+  });
+
+  it('a run never meets the same event twice', () => {
+    const seen = EVENTS.slice(0, EVENTS.length - 1).map((e) => e.id);
+    expect(eventForNode(5, seen).id).toBe(EVENTS[EVENTS.length - 1]!.id);
   });
 
   it('round-trips through JSON + schema validation (persistence, incl. relics)', () => {
@@ -405,16 +419,14 @@ describe('rest site healing', () => {
 
 // --- Boss unlocks: leader unique (act 1) and signature buff (act 2) ------------
 describe('boss unlocks', () => {
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('the act 1 boss offers the leader unique as an unlock gate', () => {
+  it('the act 1 boss offers the leader unique as an unlock gate', () => {
     const run = teleportTo(startRun('orsyric', 42, registry), 'boss');
     const won = resolveCombat(run, registry, true, 20);
     expect(won.phase.t).toBe('reward');
     expect(won.phase.t === 'reward' && won.phase.unlock).toBe('unique');
   });
 
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('claiming the unique unlock records it and clears the gate', () => {
+  it('claiming the unique unlock records it and clears the gate', () => {
     const run = teleportTo(startRun('orsyric', 42, registry), 'boss');
     const won = resolveCombat(run, registry, true, 20);
     const claimed = claimUnlock(won);
@@ -511,8 +523,7 @@ describe('act 3+ boss bonus relic (the "significant reward" once unlocks run out
     expect(afterSecond.phase.relicChoices).toBeUndefined(); // second pick clears normally
   });
 
-  // Paused with Leader Skill uniques (Manna system): the 13 leaders have banks, not skills.
-  it.skip('a boss with an unlock to award gets no bonusRelic (the unlock IS the reward)', () => {
+  it('a boss with an unlock to award gets no bonusRelic (the unlock IS the reward)', () => {
     const act1 = teleportTo(startRun('orsyric', 42, registry), 'boss');
     const won1 = resolveCombat(act1, registry, true, 20);
     expect(won1.phase.t === 'reward' && won1.phase.unlock).toBe('unique');

@@ -22,140 +22,59 @@ import type { HeroUpgrade } from '@adventure/schema';
 
 export type HeroUpgradeKind = HeroUpgrade['kind'];
 
-type HeroPower = NonNullable<Leader['heroPower']>;
-
-/** One leader's signature upgrade. */
+/**
+ * One leader's unique upgrade (the act 1 boss reward).
+ *
+ * The Manna system replaced Leader Skills with banks, so each unique now turns one dial on
+ * the leader's bank, as the direction page sets out: a burst comes one Manna sooner (and a
+ * spend-all burst spends 1 less), a held level is reached from the start of each fight, or
+ * a bank that never bursts holds more.
+ */
 export interface LeaderUpgrade {
   /** Display name, e.g. "Steam Pressure". */
   name: string;
   icon: string;
   /** One-line description of what it changes. */
   desc: string;
-  /** Transform of the hero power. Omitted when the upgrade is purely state-level. */
-  power?: (hp: HeroPower) => HeroPower;
-  /** Battle-state mods (cost discounts). Element caps come from `attune` instead. */
+  /** Bank dial: capacity change (negative = the burst comes sooner) and Manna stored at the start of each fight. */
+  bank?: { capacity?: number; startBank?: number };
+  /** Battle-state mods (cost discounts). */
   costMods?: Partial<PlayerState['costMods']>;
 }
 
-/** Append effects to a power (the common shape — "…also does X"). */
-const also = (...extra: Effect[]) => (hp: HeroPower): HeroPower => ({ ...hp, effects: [...hp.effects, ...extra] });
+/** A burst one Manna sooner: one less capacity (and a spend-all burst spends 1 less). */
+const sooner = (name: string, icon: string, burst: string): LeaderUpgrade => ({
+  name,
+  icon,
+  desc: `${burst} comes one Manna sooner: the bank holds 1 less.`,
+  bank: { capacity: -1 },
+});
 
-/**
- * The 13 signature upgrades, keyed by leader id. Each is built from effect primitives
- * the engine already supports — extra targeted effects consume their own target
- * (`targets[cursor++]` in effects.ts), so "hits a second unit" needs no engine work.
- */
+/** A held level from the start: each fight starts with Manna already stored. */
+const primed = (name: string, icon: string, amount: number, what: string): LeaderUpgrade => ({
+  name,
+  icon,
+  desc: `Each fight starts with ${amount} Manna stored, so ${what} from turn 1.`,
+  bank: { startBank: amount },
+});
+
+/** The 15 uniques, keyed by leader id. */
 export const LEADER_UPGRADES: Record<string, LeaderUpgrade> = {
-  // Scald 2 → 3: the steam city runs hotter.
-  kedou: {
-    name: 'Steam Pressure',
-    icon: '♨',
-    desc: 'Scald inflicts Burn 3 instead of Burn 2.',
-    power: (hp) => ({
-      ...hp,
-      effects: hp.effects.map((e) => (e.kind === 'applyStatus' && e.status === 'burn' ? { ...e, amount: 3 } : e)),
-    }),
-  },
-  // A second lash — desperation for more power, spread thinner.
-  orsyric: {
-    name: 'Psychic Lash',
-    icon: '🌀',
-    desc: 'Mind Whip strikes a second unit for 1.',
-    power: also({ kind: 'damage', amount: 1, target: 'any' }),
-  },
-  // The warden does not merely punish, he sentences.
-  aleph: {
-    name: 'Idealist Declaration',
-    icon: '⚖',
-    desc: 'Disciplinary Power also puts the target to Sleep.',
-    power: also({ kind: 'applyStatus', amount: 1, target: 'enemy', status: 'sleep' }),
-  },
-  // The mask reaches two minds at once.
-  phantom: {
-    name: 'Veil of Silence',
-    icon: '🎭',
-    desc: 'Subdue puts a second enemy unit to Sleep.',
-    power: also({ kind: 'applyStatus', amount: 1, target: 'enemy', status: 'sleep' }),
-  },
-  // She sells prophecy; the buyer forgets what they came for.
-  screyera: {
-    name: 'Foresight',
-    icon: '🔮',
-    desc: 'Scry also makes the opponent forget 1 card.',
-    power: also({ kind: 'forget', amount: 1, target: 'enemy' }),
-  },
-  // The executioner keeps appointments: no blood price, and the portal moves him.
-  ringleader: {
-    name: 'Busy Schedule',
-    icon: '🎩',
-    desc: 'Modification costs no HP and also relocates your leader-unit.',
-    power: (hp) => {
-      const next: HeroPower = { ...hp, effects: [...hp.effects, { kind: 'move', target: 'leaderUnit' }] };
-      delete next.hpCost;
-      return next;
-    },
-  },
-  // The growth spreads to a second host.
-  corpselock: {
-    name: 'Metastasis',
-    icon: '🦠',
-    desc: 'Cancerous Growth no longer has to be repaid — the growth outruns the debt.',
-    power: also({ kind: 'energyNext', amount: 1 }),
-  },
-  // The bartender drinks with the house.
-  johnpork: {
-    name: 'Happy Hour',
-    icon: '🍺',
-    desc: 'Sweet Liquor also draws you a card.',
-    power: also({ kind: 'draw', amount: 1 }),
-  },
-  // The fallback code overflows into something much worse.
-  autopus: {
-    name: 'Integer Overflow',
-    icon: '🐙',
-    desc: 'Fallback Code summons a Techtacle instead of a Mechanical Failure.',
-    power: (hp) => ({
-      ...hp,
-      effects: hp.effects.map((e) => (e.kind === 'summon' ? { ...e, cardId: 'critter-elite' } : e)),
-    }),
-  },
-  // He does not only shore up walls — he forges what stands on them.
-  cleath: {
-    name: 'The Architect',
-    icon: '🔨',
-    desc: 'Fortify also grants +1 attack.',
-    power: (hp) => ({
-      ...hp,
-      effects: hp.effects.map((e) => (e.kind === 'buff' && e.stat ? { ...e, stat: { ...e.stat, attack: (e.stat.attack ?? 0) + 1 } } : e)),
-    }),
-  },
-  // A blade she never needed to sharpen.
-  eksana: {
-    name: 'Poisoned Blade',
-    icon: '🗡',
-    desc: 'Exploit also Poisons the target.',
-    power: also({ kind: 'applyStatus', target: 'enemy', status: 'poison' }),
-  },
-  // The curse she carries, she can now lend out.
-  noctua: {
-    name: 'Curse Bound',
-    icon: '💀',
-    desc: 'Tinkerer also grants Zombified (the unit revives once at 1 HP).',
-    power: (hp) => ({
-      ...hp,
-      effects: hp.effects.map((e) =>
-        e.kind === 'buff' ? { ...e, keywords: { ...e.keywords, zombified: true } } : e,
-      ),
-    }),
-  },
-  // The shell network moves his own as readily as the enemy — and anchors the ground.
-  naife: {
-    name: 'Shell Network',
-    icon: '🐢',
-    desc: 'Misdirect can also relocate one of your own units, and Environments cost 1 less.',
-    power: also({ kind: 'move', target: 'ally' }),
-    costMods: { environment: -1 },
-  },
+  kedou: sooner('Steam Pressure', '♨', 'Flame Seed'),
+  orsyric: sooner('Psychic Lash', '🌀', 'Overload'),
+  aleph: sooner('Idealist Declaration', '⚖', 'Perfectionist'),
+  phantom: sooner('Veil of Silence', '🎭', 'Mask Flip'),
+  screyera: sooner('Foresight', '🔮', 'Price of Sight'),
+  ringleader: primed('Busy Schedule', '🎩', 2, 'House Edge is working'),
+  corpselock: { name: 'Metastasis', icon: '🦠', desc: 'The bank holds 2 more, so Spreading Cancer has more to grow.', bank: { capacity: 2 } },
+  johnpork: sooner('Happy Hour', '🍺', 'Ritual Day'),
+  autopus: sooner('Integer Overflow', '🐙', 'Techtacles'),
+  cleath: primed('The Architect', '🔨', 3, 'Grindstone gives its first step of health'),
+  eksana: sooner('Poisoned Blade', '🗡', 'Exploit'),
+  noctua: primed('Curse Bound', '💀', 1, "Artificer's Echo is working"),
+  naife: { ...sooner('Shell Network', '🐢', 'Every Engraving'), desc: 'Every Engraving comes one Manna sooner: the bank holds 1 less. Environments cost 1 less.', costMods: { environment: -1 } },
+  saltmother: sooner('Pillar of the Faith', '🧂', 'Judgement of Salt'),
+  clefiuscardenas: sooner('Overtime Pay', '⛏', 'Desperate Melody'),
 };
 
 export const leaderUpgrade = (leaderId: string): LeaderUpgrade | undefined => LEADER_UPGRADES[leaderId];
@@ -167,32 +86,27 @@ export const hasUnique = (upgrades: readonly HeroUpgrade[]): boolean => upgrades
  * Which upgrade kinds a run may still buy. `unique` drops off once taken (and is
  * absent for a leader with no authored upgrade); `attune` is always available.
  */
-/**
- * Every unique reworks a Leader Skill, and the Manna system replaced the 13 leaders' skills
- * with banks. Uniques stay authored but are not offered until Adventure is reworked for the
- * bank (the act 1 boss gives its bonus relic instead).
- */
-export const uniqueOffered = (leaderId: string): boolean => {
-  void leaderId;
-  return false;
-};
+/** Every authored unique is offered (the act 1 boss awards it). */
+export const uniqueOffered = (leaderId: string): boolean => Boolean(LEADER_UPGRADES[leaderId]);
+
+/** Most Deepens (+1 bank capacity, bought at Enhance) a run can own. */
+export const MAX_DEEPEN = 2;
 
 export const applicableUpgrades = (leaderId: string, upgrades: readonly HeroUpgrade[]): HeroUpgradeKind[] => {
   const out: HeroUpgradeKind[] = [];
-  if (uniqueOffered(leaderId) && LEADER_UPGRADES[leaderId] && !hasUnique(upgrades)) out.push('unique');
-  out.push('attune');
+  if (uniqueOffered(leaderId) && !hasUnique(upgrades)) out.push('unique');
+  if (upgrades.filter((u) => u.kind === 'attune').length < MAX_DEEPEN) out.push('attune');
   return out;
 };
 
-/** Return a clone of `leader` with its hero power modified by its unique, if bought. */
+/**
+ * Uniques no longer rewrite a Leader Skill (the standard leaders have none), so the
+ * registry leader is unchanged; the bank dial is applied to the opening state instead
+ * (`heroStateMods`). Kept so callers need no change.
+ */
 export const applyHeroUpgrades = (leader: Leader, upgrades: readonly HeroUpgrade[]): Leader => {
-  const unique = LEADER_UPGRADES[leader.id];
-  if (!unique?.power || !hasUnique(upgrades) || !leader.heroPower) return leader;
-  const hp = unique.power(structuredClone(leader.heroPower));
-  // The authored `text` describes the BASE power; once upgraded it would lie, so drop
-  // it and let the UI derive an accurate line from `effects`.
-  delete hp.text;
-  return { ...leader, heroPower: hp };
+  void upgrades;
+  return leader;
 };
 
 // --- Signature buffs (act 2 boss reward) -----------------------------------------
@@ -448,22 +362,32 @@ export const applySignatureUpgrade = (leaderId: string, card: Card, claimed: boo
 export interface HeroStateMods {
   elementCapDeltas: { element: Element; amount: number }[];
   costMods: Partial<PlayerState['costMods']>;
+  /** The unique's bank dial: capacity change and Manna stored at the start of each fight. */
+  bankCapDelta: number;
+  startBank: number;
 }
 
-/** Battle-state mods owed by a run's upgrades: attune caps, plus any unique's discounts. */
+/** Battle-state mods owed by a run's upgrades: Deepens, plus the unique's bank dial and discounts. */
 export const heroStateMods = (leaderId: string, upgrades: readonly HeroUpgrade[]): HeroStateMods => {
   const elementCapDeltas: { element: Element; amount: number }[] = [];
   for (const u of upgrades) if (u.kind === 'attune') elementCapDeltas.push({ element: u.element, amount: 1 });
-  const unique = LEADER_UPGRADES[leaderId];
-  const costMods = unique && hasUnique(upgrades) ? (unique.costMods ?? {}) : {};
-  return { elementCapDeltas, costMods };
+  const unique = hasUnique(upgrades) ? LEADER_UPGRADES[leaderId] : undefined;
+  return {
+    elementCapDeltas,
+    costMods: unique?.costMods ?? {},
+    bankCapDelta: unique?.bank?.capacity ?? 0,
+    startBank: unique?.bank?.startBank ?? 0,
+  };
 };
 
 /** Apply `heroStateMods` to the player's side of an opening GameState (mutates). */
 export const applyHeroModsToState = (state: GameState, mods: HeroStateMods, seat: PlayerId = 0): void => {
   const me = state.players[seat];
-  // Attunes now widen the single bank (element is kept on the upgrade but ignored).
+  // Deepens widen the single bank (element is kept on the upgrade but ignored), then the
+  // unique's dial; a bank never drops below 1.
   for (const { amount } of mods.elementCapDeltas) me.bankCap += amount;
+  me.bankCap = Math.max(1, me.bankCap + (mods.bankCapDelta ?? 0));
+  if (mods.startBank) me.bank = Math.min(me.bankCap, me.bank + mods.startBank);
   // Cost discounts go on the PERSISTENT `costBase` — `costMods` is wiped at the first
   // turn-end, which would make a run-long discount (Naife's Environments) last one turn.
   if (Object.keys(mods.costMods).length > 0) {

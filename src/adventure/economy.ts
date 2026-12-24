@@ -41,6 +41,29 @@ export const ECON = {
   BOSS_BASE: 150,
   BOSS_PER_ACT: 50,
   /** Enhancement pricing (see enhance.ts for the premium modifiers). */
+  /** Copper Mech's powers: a deal costs this, plus POWER_PER_ACT each act after the first. */
+  POWER_BASE: 90,
+  POWER_PER_ACT: 30,
+  /** Cutting through an overgrown path costs this much health, or these coins. */
+  OVERGROWN_HP: 3,
+  OVERGROWN_COINS: 20,
+  /** Skipping a card pick pays this, plus SKIP_PER_ACT each act after the first. */
+  SKIP_COINS: 8,
+  SKIP_PER_ACT: 4,
+  /** Feed the Head: the Dragon Head eats a card at a store, at these prices in turn (the last repeats). */
+  HEAD_PRICES: [50, 75, 100] as readonly number[],
+  /** The deck can't go below this many cards by feeding, selling or Kindle (the starters' size). */
+  DECK_FLOOR: 18,
+  /** Store reroll: this, plus REROLL_STEP each time within one visit. */
+  REROLL_BASE: 20,
+  REROLL_STEP: 10,
+  /** The sale card's price multiplier. */
+  SALE_MULT: 0.5,
+  /** Coins that compound: a store pays 1 coin for every INTEREST_PER carried in, at most INTEREST_MAX. */
+  INTEREST_PER: 10,
+  INTEREST_MAX: 10,
+  /** Enhancing offers this many choices. */
+  ENHANCE_CHOICES: 3,
   ENHANCE_BASE: 50,
   ENHANCE_PER_ACT: 25,
   /**
@@ -76,6 +99,9 @@ export const kindleHealAmount = (maxHp: number): number =>
 
 /** Coin cost to attune, rising with how many attunes are already owned. */
 export const attuneCost = (ownedAttunes: number): number => ECON.TRAIN_BASE + ECON.TRAIN_PER_LEVEL * ownedAttunes;
+
+/** Coin price of one of Copper Mech's powers in `act`. */
+export const powerPrice = (act: number): number => ECON.POWER_BASE + ECON.POWER_PER_ACT * (act - 1);
 
 export const round5 = (n: number): number => Math.round(n / 5) * 5;
 
@@ -176,3 +202,15 @@ export const combatReward = (kind: 'combat' | 'trial' | 'elite' | 'boss', layer:
   const mult = kind === 'elite' ? ECON.ELITE_MULTIPLIER : kind === 'trial' ? ECON.TRIAL_MULTIPLIER : 1;
   return round5(base * mult);
 };
+
+/** Coins for skipping a card pick in this act. */
+export const skipCoins = (act: number): number => ECON.SKIP_COINS + ECON.SKIP_PER_ACT * (act - 1);
+
+/** What feeding the Head costs after it has eaten `fed` cards this run. */
+export const headPrice = (fed: number): number => ECON.HEAD_PRICES[Math.min(fed, ECON.HEAD_PRICES.length - 1)]!;
+
+/** What the next reroll costs after `rerolls` rerolls at this store. */
+export const rerollPrice = (rerolls: number): number => ECON.REROLL_BASE + ECON.REROLL_STEP * rerolls;
+
+/** Interest a store pays on the coins carried in. */
+export const storeInterest = (coins: number): number => Math.min(ECON.INTEREST_MAX, Math.floor(coins / ECON.INTEREST_PER));
