@@ -41,6 +41,7 @@ describe('the bank', () => {
     expect(caps).toEqual({
       kedou: 4, cleath: 6, orsyric: 3, aleph: 3, phantom: 4, screyera: 5, ringleader: 5,
       corpselock: 8, johnpork: 6, autopus: 6, eksana: 6, noctua: 6, naife: 5,
+      saltmother: 6, clefiuscardenas: 5,
     });
   });
 
@@ -379,5 +380,76 @@ describe('Screyera: Watchful Eye and Price of Sight', () => {
     const { state, events } = act(s, { type: 'endTurn' });
     expect(events.some((e) => e.t === 'bankBurst' && e.name === 'Price of Sight')).toBe(true);
     expect(state.players[1].hand.length).toBe(before + 3); // turn draw + 2
+  });
+});
+
+describe('Salt Mother: The faithful gather and Judgement of Salt', () => {
+  it('stores 1 for every 2 of her units at the start of her turn; when full, hits every enemy for 1 per unit, at most 3', () => {
+    const s = seated('kedou', 'saltmother');
+    s.players[1].bank = 4;
+    for (const l of ['heights', 'ground1', 'ground2'] as const) place(s, 1, l, unit({ owner: 1, attack: 0, hp: 5 }));
+    // A Foundation standing alone counts as one of the faithful.
+    s.players[1].lanes.water.standaloneFoundation = unit({ owner: 1, attack: 0, hp: 5, cardId: 'salt-pillar' });
+    place(s, 0, 'heights', unit({ owner: 0, attack: 0, hp: 2 }));
+    place(s, 0, 'ground1', unit({ owner: 0, attack: 0, hp: 4 }));
+    const hp0 = s.players[0].leaderHp;
+    const { state, events } = act(s, { type: 'endTurn' });
+    expect(events.some((e) => e.t === 'bankStore' && e.player === 1 && e.amount === 2)).toBe(true);
+    expect(events.some((e) => e.t === 'bankBurst' && e.name === 'Judgement of Salt')).toBe(true);
+    // 4 bodies: 3 damage (the most it deals) to each enemy unit and the enemy leader.
+    expect(state.players[0].lanes.heights.front).toBeUndefined();
+    expect(state.players[0].lanes.ground1.front!.hp).toBe(1);
+    expect(state.players[0].leaderHp).toBe(hp0 - 3);
+    expect(state.players[1].bank).toBe(0);
+  });
+
+  it('waits, full, while none of her units stand', () => {
+    const s = seated('kedou', 'saltmother');
+    s.players[1].bank = 6;
+    place(s, 0, 'heights', unit({ owner: 0, attack: 0, hp: 2 }));
+    const { state, events } = act(s, { type: 'endTurn' });
+    expect(events.some((e) => e.t === 'bankBurst' && e.player === 1)).toBe(false);
+    expect(state.players[1].bank).toBe(6);
+  });
+});
+
+describe('Clefius and Cardenas: Stress and Desperate Melody', () => {
+  it('stores 1 when a Brittle unit of theirs spends itself; when full, every unit gets +1/+1 and a Hard Worker joins', () => {
+    const s = seated('clefiuscardenas');
+    s.players[0].bank = 4;
+    place(s, 0, 'ground1', unit({ owner: 0, attack: 1, hp: 3, keywords: { brittle: true } }));
+    place(s, 0, 'ground2', unit({ owner: 0, attack: 0, hp: 2 }));
+    place(s, 1, 'ground1', unit({ owner: 1, attack: 0, hp: 5 }));
+    const { state, events } = act(s, { type: 'endTurn' });
+    expect(events.some((e) => e.t === 'unitDestroyed' && e.spent)).toBe(true);
+    expect(events.some((e) => e.t === 'bankBurst' && e.name === 'Desperate Melody')).toBe(true);
+    const miner = state.players[0].lanes.ground2.front!;
+    expect([miner.attack, miner.hp]).toEqual([1, 3]);
+    expect(allUnits(state, 0).filter((u) => u!.cardId === 'hard-worker')).toHaveLength(1);
+    expect(state.players[0].bank).toBe(1);
+  });
+
+  it('does not store when a unit that did not spend itself dies', () => {
+    const s = seated('clefiuscardenas');
+    place(s, 0, 'ground1', unit({ owner: 0, attack: 0, hp: 1 }));
+    place(s, 1, 'ground1', unit({ owner: 1, attack: 3, hp: 3 }));
+    s.active = 1;
+    const { state, events } = act(s, { type: 'endTurn' });
+    expect(events.some((e) => e.t === 'unitDestroyed' && e.owner === 0 && !e.spent)).toBe(true);
+    expect(state.players[0].bank).toBe(0);
+  });
+});
+
+describe('borrowed powers (Adventure: Copper Mech and rogue Black Ichor)', () => {
+  it("a power adds another leader's stored rule to the bank, not its burst", () => {
+    const s = seated('kedou');
+    s.players[0].bankPowers = ['techtacles']; // Spare Parts: store 1 when one of your units dies
+    place(s, 0, 'ground1', unit({ owner: 0, attack: 0, hp: 1 }));
+    place(s, 1, 'ground1', unit({ owner: 1, attack: 3, hp: 3 }));
+    s.active = 1;
+    const { state } = act(s, { type: 'endTurn' });
+    expect(state.players[0].bank).toBe(1);
+    // Kedou's own burst is still Flame Seed: no Techtacles appear.
+    expect(allUnits(state, 0).some((u) => u!.cardId === 'critter-elite')).toBe(false);
   });
 });

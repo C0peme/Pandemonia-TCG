@@ -38,7 +38,7 @@ export type GameEvent =
   | { t: 'lethal'; source: string; target: string }
   | { t: 'brittle'; iid: string }
   | { t: 'intercept'; by: string; kind: 'airborne' | 'taunt' }
-  | { t: 'unitDestroyed'; iid: string; cardId: string; owner?: PlayerId; poisoned?: boolean }
+  | { t: 'unitDestroyed'; iid: string; cardId: string; owner?: PlayerId; poisoned?: boolean; spent?: boolean }
   /** A unit's attack landed on the enemy leader (Psychic Whip). */
   | { t: 'unitHitLeader'; iid: string; owner: PlayerId; amount: number }
   /** A unit destroyed another in combat (Gather). */

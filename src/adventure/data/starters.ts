@@ -55,4 +55,8 @@ export const ADVENTURE_STARTERS: Record<string, string[]> = {
   noctua: ['field-mouse', 'field-mouse', 'field-mouse', 'mend', 'mend', 'briar-colt', 'briar-colt', 'mush-room', 'mush-room', 'strangleroot', 'chrysalis-grub', 'bloom-elk', 'bloom-elk', 'bloom-elk', 'surge-sprite', 'iron-seed', 'iron-seed', 'strings-of-heaven'],
   // Lane Control — displacement plus an evasive clock.
   naife: ['wind-redirect', 'wind-redirect', 'wind-redirect', 'coral-spear', 'coral-spear', 'displacement-wave', 'reef-raptor', 'reef-raptor', 'reef-raptor', 'seaweed-octopus', 'tidal-wave', 'tidal-wave', 'cold-spell', 'tide-stalker', 'tide-stalker', 'fearie', 'frost-imp', 'crag-hawk'],
+  // Swarm (Salt Mother) — cheap bodies and lone pillars that fill her bank by standing.
+  saltmother: ['quarry-hand', 'quarry-hand', 'quarry-hand', 'pebble-pup', 'pebble-pup', 'pebble-pup', 'salt-pillar', 'salt-pillar', 'mud-crab', 'mud-crab', 'gravel-hound', 'gravel-hound', 'call-the-faithful', 'call-the-faithful', 'mend', 'mend', 'galatian-spirit', 'barbed-sentinel'],
+  // Overwork (Clefius and Cardenas) — miners who swing once, spend themselves and fill Stress.
+  clefiuscardenas: ['magma-brute', 'magma-brute', 'magma-brute', 'ashen-bomber', 'ashen-bomber', 'quarry-hand', 'quarry-hand', 'hard-worker', 'hard-worker', 'overtime', 'overtime', 'coal-runner', 'coal-runner', 'gravel-hound', 'gravel-hound', 'mend', 'mend', 'pyre-fiend'],
 };

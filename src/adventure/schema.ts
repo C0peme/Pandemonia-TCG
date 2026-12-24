@@ -73,6 +73,8 @@ export const mapNodeSchema = z
     col: z.number().int().min(0),
     /** Ids of the nodes in the next layer this node connects to. */
     next: z.array(z.string()),
+    /** Overgrown paths from here to a place on another branch, paid for to cut through. */
+    overgrown: z.array(z.string()).optional(),
     /** Per-node sub-seed fixed at map generation — offers/encounters can't be rerolled. */
     seed: z.number().int(),
     /** Trial nodes: which twist from the TWISTS table applies. */
@@ -88,6 +90,25 @@ export const mapNodeSchema = z
     restUsed: z.boolean().optional(),
     /** Event nodes: which choice index was taken. */
     eventChoice: z.number().int().optional(),
+    /** Rogue Black Ichor: the powers (POWERS ids) this fight's enemy carries. */
+    infection: z.array(z.string()).optional(),
+    /** Store nodes: Copper Mech's powers already bought here. */
+    powersBought: z.array(z.string()).optional(),
+    /** Event nodes: the event drawn here (fixed when the node is entered). */
+    eventId: z.string().optional(),
+    /** Event nodes: choices taken so far, step by step. */
+    eventPath: z.array(z.number().int()).optional(),
+    /** Event nodes: the result line once resolved. */
+    eventResult: z.string().optional(),
+    /** A fight an event started here: it pays like a Trial, and/or faces this forest copy. */
+    eventFight: z.enum(['trial']).optional(),
+    copyId: z.string().optional(),
+    /** Store nodes: rerolls bought this visit. */
+    rerolls: z.number().int().min(0).optional(),
+    /** Store nodes: interest paid on the coins carried in. */
+    interest: z.number().int().min(0).optional(),
+    /** Store nodes: the Dragon Head has eaten here this visit. */
+    headFed: z.boolean().optional(),
   })
   .strict();
 export type MapNode = z.infer<typeof mapNodeSchema>;
@@ -129,8 +150,15 @@ export const runPhaseSchema = z.discriminatedUnion('t', [
      * so it can only trigger once.
      */
     bonusRelic: z.boolean().optional(),
+    /** Drink the Ichor: an infected elite's powers, one of which the player may keep (bound). */
+    ichorChoices: z.array(z.string()).optional(),
+    /** A rare capstone offered on this reward (take it or leave it). */
+    capstoneChoice: z.string().optional(),
   }).strict(),
   z.object({ t: z.literal('dead'), act: z.number().int(), nodeId: z.string() }).strict(),
+  // Bound in death: a fight was lost while holding a power, so Copper Mech took the newest
+  // back in place of the run. The run goes on from the map at the health it had going in.
+  z.object({ t: z.literal('bound'), nodeId: z.string(), powerId: z.string() }).strict(),
   // --- Copper Mech (the endgame challenge) --------------------------------------
   // Not a map node: it is entered from the map at any time and returns there, so it
   // carries its own seed rather than a nodeId.
@@ -188,6 +216,31 @@ export const runStateSchema = z
     copperBest: z.number().int().min(0).default(0),
     copperAttempts: z.number().int().min(0).default(0),
     adventureWon: z.boolean().default(false),
+    /** Powers bought from Copper Mech or drunk from the Ichor (newest last), at most MAX_POWERS. */
+    powers: z.array(z.string()).default([]),
+    /** Powers Copper Mech has gained this run: one each act, one per death to him. */
+    copperPowers: z.array(z.string()).default([]),
+    /** Events already met this run (a run never meets the same one twice). */
+    eventsSeen: z.array(z.string()).default([]),
+    /** Marks events left for later places (RunFlag in data/events.ts). */
+    flags: z.array(z.string()).default([]),
+    /** Cards the Dragon Head has eaten this run (sets Feed the Head's price). */
+    headEaten: z.number().int().min(0).default(0),
+    /** Deep Mist level the run started at (difficulty): that many rules are on from act 1. */
+    mistLevel: z.number().int().min(0).max(10).default(0),
+    /** Counts the run keeps for its history and the pool's milestones. */
+    bossesBeaten: z.number().int().min(0).default(0),
+    infectedWins: z.number().int().min(0).default(0),
+    /** Capstones held (CAPSTONES ids in data/roads.ts). */
+    capstones: z.array(z.string()).default([]),
+    /** The last act a capstone was offered in (at most one offer an act). */
+    capstoneAct: z.number().int().min(0).default(0),
+    /** Cards cut from the deck this run (fed, sold, Kindled), for Deck shaping. */
+    cardsCut: z.number().int().min(0).default(0),
+    /** Powers drunk from the Ichor this run, for the Black Ichor road. */
+    drunk: z.number().int().min(0).default(0),
+    /** Events and forest copies not yet in this run's pool (set at the start from the profile). */
+    locked: z.array(z.string()).default([]),
     /** Monotonic counter for OwnedCard uids. */
     nextUid: z.number().int().min(0),
     map: runMapSchema,

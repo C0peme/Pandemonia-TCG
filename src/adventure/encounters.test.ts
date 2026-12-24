@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { buildRegistry } from '@cards/registry';
-import { starterCards, starterLeaders, starterDecks } from '@cards/data/starter';
+import { starterCards, starterLeaders } from '@cards/data/starter';
 import { RULES } from '@engine/constants';
 import { simulateGame } from '@engine/sim';
 import { signatureThreshold } from '@engine/damage';
 import { rollEncounter, playerDeck, buildEncounterState } from '@adventure/encounters';
 import { buildRunRegistry, ENEMY_LEADER_ID } from '@adventure/runRegistry';
 import { ADVENTURE_STARTERS } from '@adventure/data/starters';
+import { copyCardId } from '@adventure/data/copies';
 import type { MapNode } from '@adventure/schema';
 
 const base = buildRegistry(starterCards, starterLeaders);
@@ -30,9 +31,10 @@ describe('rollEncounter', () => {
     expect(size(later)).toBe(27);
     // ...and it is still capped at the full deck rather than growing past it.
     expect(size(deepest)).toBe(RULES.DECK_SIZE);
-    // Every trimmed card exists in the source archetype.
-    const archetype = starterDecks.find((d) => d.leaderId === early.enemyLeaderId)!;
-    const pool = new Set(archetype.cards.map((c) => c.cardId));
+    // A plain fight is a forest copy: every trimmed card is one of the copy's own cards.
+    const copy = early.copy!;
+    expect(copy).toBeTruthy();
+    const pool = new Set(copy.cards.map((id) => copyCardId(copy, id)));
     for (const c of early.enemyDeck.cards) expect(pool.has(c.cardId), c.cardId).toBe(true);
   });
 

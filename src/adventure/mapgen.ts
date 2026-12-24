@@ -5,16 +5,20 @@
  * layered DAG — every node connects only into the next layer, every node is
  * reachable from layer 0, and every path ends at the single boss node.
  */
+import { rollPowers } from '@adventure/data/powers';
 import { subSeed, makeRoller } from '@adventure/seed';
 import type { MapNode, NodeKind, RunMap } from '@adventure/schema';
 import { TRIAL_TWISTS } from '@adventure/trials';
+
+/** Share of plain fights (past the first row) that rogue Black Ichor infects. */
+export const ICHOR_CHANCE = 0.25;
 
 /** Non-boss layers per act: 7 in act 1, +1 per act, capped at 10. */
 const layerCount = (act: number): number => Math.min(10, 6 + act);
 
 const nodeId = (layer: number, col: number): string => `n${layer}-${col}`;
 
-export const generateMap = (seed: number, act: number): RunMap => {
+export const generateMap = (seed: number, act: number, lockedPowers: readonly string[] = []): RunMap => {
   const roll = makeRoller(subSeed(seed, act, 'map'));
   const L = layerCount(act);
 
@@ -35,7 +39,7 @@ export const generateMap = (seed: number, act: number): RunMap => {
   // a path at ~1.4 camps an act. If this drops, raise ECON.REST_HEAL_FRACTION to match
   // or runs go back to dying on arithmetic rather than on play.
   const rollKind = (r: number): NodeKind =>
-    r < 0.38 ? 'combat' : r < 0.52 ? 'trial' : r < 0.65 ? 'store' : r < 0.76 ? 'enhance' : r < 0.94 ? 'rest' : 'event';
+    r < 0.32 ? 'combat' : r < 0.46 ? 'trial' : r < 0.59 ? 'store' : r < 0.7 ? 'enhance' : r < 0.88 ? 'rest' : 'event';
 
   const kinds: NodeKind[][] = widths.map((w, l) => {
     if (l === 0) return Array<NodeKind>(w).fill('combat');
@@ -103,6 +107,11 @@ export const generateMap = (seed: number, act: number): RunMap => {
         visited: false,
         ...(kind === 'trial' ? { twistId: TRIAL_TWISTS[roll.int(TRIAL_TWISTS.length)]!.id } : {}),
       };
+      // Rogue Black Ichor: about one plain fight in four is infected with a power, and every
+      // elite carries two. Rolled from the node's own seed so the main roller is untouched.
+      const ichorRoll = makeRoller(subSeed(seed, act, 'ichor', id));
+      const infected = kind === 'elite' ? 2 : kind === 'combat' && l > 0 && ichorRoll.chance(ICHOR_CHANCE) ? 1 : 0;
+      if (infected) nodes[id]!.infection = rollPowers(subSeed(seed, act, 'ichorpower', id), infected, lockedPowers);
     }
     layers.push(row);
   }
@@ -128,6 +137,19 @@ export const generateMap = (seed: number, act: number): RunMap => {
       const src = nodes[nodeId(l, nearest)]!;
       src.next = [...new Set([...src.next, tid])].sort();
     }
+  }
+
+  // Overgrown paths: a few cross-cuts to a place on another branch in the next row, paid
+  // for in health or coins (run.ts `pickNode`). A separate roller, so the rest of the map
+  // stays as it was for a given seed.
+  const og = makeRoller(subSeed(seed, act, 'overgrown'));
+  const wanted = 2 + og.int(2);
+  const spots = og.shuffle(Array.from({ length: Math.max(0, L - 2) }, (_, i) => i + 1));
+  for (const l of spots.slice(0, wanted)) {
+    const from = og.pick(layers[l]!);
+    const options = layers[l + 1]!.filter((id) => !nodes[from]!.next.includes(id));
+    if (!options.length) continue;
+    nodes[from]!.overgrown = [og.pick(options)];
   }
 
   return { nodes, layers, bossId: nodeId(L, 0) };

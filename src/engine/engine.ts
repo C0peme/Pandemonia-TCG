@@ -5,6 +5,7 @@
  * Wave 1 fully implements playUnit + endTurn (which declares the attack); spells,
  * foundations, environments, and hero powers are stubbed for later waves.
  */
+import { hasCapstone } from '@engine/capstones';
 import { LANES, type LaneId } from '@engine/constants';
 import type { Registry } from '@cards/registry';
 import type { Card, Cost, Effect, SpellCard, UnitCard } from '@cards/schema';
@@ -174,6 +175,7 @@ const playUnit = (
       const loc = locateUnit(draft, sIid);
       if (loc) {
         loc.unit.hp = 0;
+        loc.unit.sacrificed = true;
         events.push({ t: 'sacrifice', iid: sIid, forIid: unit.iid });
       }
     }
@@ -184,7 +186,17 @@ const playUnit = (
   // Generic on-play effects (Frost King, Ra Lax, Spinning Top Bruiser, etc.). On-play
   // Healer/Debuff/Expel/Mover are folded into `def.onPlay` by expandKeywordEffects.
   // Move/expel effects queue an interactive choice (resolved per activation by the UI).
-  if (def.onPlay?.length) applyOnPlayEffects(draft, unit, def.onPlay, events, { interactive: true }, registry);
+  if (def.onPlay?.length) {
+    applyOnPlayEffects(draft, unit, def.onPlay, events, { interactive: true }, registry);
+    // Retriggers: every on-play effect fires twice with the capstone; the Echo Coil road
+    // piece fires only the first one each turn twice. The repeat auto-targets.
+    const me = draft.players[unit.owner];
+    const echo = hasCapstone(draft, unit.owner, 'echo') && me.echoTurn !== draft.turn;
+    if (hasCapstone(draft, unit.owner, 'retrigger') || echo) {
+      if (echo) me.echoTurn = draft.turn;
+      applyOnPlayEffects(draft, unit, def.onPlay, events, { interactive: false }, registry);
+    }
+  }
 
   // Environment effects are NOT applied on entry; the lane's Environment re-applies them to
   // all units in the lane at the end of each combat phase (see combat.ts resolveCombatStatuses),

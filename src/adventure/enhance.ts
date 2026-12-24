@@ -8,7 +8,7 @@
 import type { Card } from '@cards/schema';
 import type { Enhancement, OwnedCard } from '@adventure/schema';
 import { ECON } from '@adventure/economy';
-import { makeRoller } from '@adventure/seed';
+import { makeRoller, subSeed } from '@adventure/seed';
 
 export interface EnhanceOffer {
   enhancement: Enhancement;
@@ -52,6 +52,19 @@ export const rollEnhanceOffer = (seed: number, act: number): EnhanceOffer => {
   }
   const kw = roll.pick(KEYWORD_ROLLS);
   return { enhancement: kw.keywords, price: price + kw.premium, label: kw.label };
+};
+
+/**
+ * The enhance place's choices: ENHANCE_CHOICES offers with different labels, fixed by
+ * the place's seed. The first is always the single offer the place used to make.
+ */
+export const rollEnhanceOffers = (seed: number, act: number, count = 3): EnhanceOffer[] => {
+  const offers = [rollEnhanceOffer(seed, act)];
+  for (let i = 1; offers.length < count && i < 40; i++) {
+    const o = rollEnhanceOffer(subSeed(seed, 'choice', i), act);
+    if (!offers.some((x) => x.label === o.label)) offers.push(o);
+  }
+  return offers;
 };
 
 /** Can this offer be applied to this card definition? */

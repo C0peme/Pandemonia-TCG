@@ -22,6 +22,9 @@ import { combatReward } from '@adventure/economy';
 import { advCardId, ENEMY_LEADER_ID } from '@adventure/runRegistry';
 import { applyTrialToState, trialById, TRIAL_TWISTS, type TrialTwist } from '@adventure/trials';
 import { bossForAct, type Boss } from '@adventure/data/bosses';
+import { mist } from '@adventure/data/mist';
+import { applyRoadsToState, roadDeckBuffs } from '@adventure/roads';
+import { copyDeck, copyDeckIds, copyForNode, type ForestCopy } from '@adventure/data/copies';
 import { copperMechDeck, copperMechRaidPools, COPPER_MECH_RAID_COUNT } from '@adventure/data/copperMech';
 
 export interface Encounter {
@@ -32,6 +35,8 @@ export interface Encounter {
   twist?: TrialTwist;
   /** Present on boss nodes — the named boss being fought. */
   boss?: Boss;
+  /** Present on plain fights — the forest copy being fought. */
+  copy?: ForestCopy;
 }
 
 /**
@@ -93,7 +98,7 @@ const rewardKind = (kind: MapNode['kind']): 'combat' | 'trial' | 'elite' | 'boss
  * a minimal safety floor. Trials always fight under a battle twist; Elites are beefier
  * (more HP + deck) but carry no twist.
  */
-export const rollEncounter = (base: Registry, node: MapNode, act: number, enemyHpDelta = 0): Encounter => {
+export const rollEncounter = (base: Registry, node: MapNode, act: number, enemyHpDelta = 0, locked: readonly string[] = []): Encounter => {
   const roll = makeRoller(node.seed);
   // A boss plays its named, curated archetype under a fixed gimmick; everything else
   // rolls a random archetype from the node seed.
@@ -110,6 +115,9 @@ export const rollEncounter = (base: Registry, node: MapNode, act: number, enemyH
   } else {
     archetype = roll.pick(starterDecks);
   }
+  // A plain fight faces a forest copy instead of a trimmed leader deck.
+  const copy = boss ? undefined : copyForNode(node, act, locked);
+  if (copy) archetype = copyDeck(copy);
   const size = node.kind === 'boss' ? RULES.DECK_SIZE : encounterDeckSize(node.kind, node.layer, act);
 
   let enemyDeck: Deck = archetype;
@@ -148,12 +156,13 @@ export const rollEncounter = (base: Registry, node: MapNode, act: number, enemyH
         : undefined;
 
   return {
-    enemyDeck,
+    enemyDeck: copy ? copyDeckIds(copy, enemyDeck) : enemyDeck,
     enemyLeaderId: archetype.leaderId,
     enemyHp,
-    coinReward: combatReward(rewardKind(node.kind), node.layer, act),
+    coinReward: combatReward(rewardKind(node.kind), node.layer, act) * (copy?.coinMultiplier ?? 1),
     ...(twist ? { twist } : {}),
     ...(boss ? { boss } : {}),
+    ...(copy ? { copy } : {}),
   };
 };
 
@@ -246,11 +255,23 @@ export const buildFight = (base: Registry, run: RunState, nodeId: string, fightS
   const node = run.map.nodes[nodeId];
   if (!node) throw new Error(`buildFight: no node ${nodeId}`);
   const mods = aggregateMods(run.relics);
-  const enc = rollEncounter(base, node, run.act, mods.enemyHpDelta);
+  // Heavy air (Deep Mist): enemy leaders start with 4 more health for each stack.
+  const rolled = rollEncounter(base, node, run.act, mods.enemyHpDelta + 4 * mist(run, 'heavyAir'), run.locked.filter((id) => id.startsWith('copy:')).map((id) => id.slice(5)));
+  // Marks events left: the King's Executioner remembers losing at cups, The All-Seeing
+  // remembers a blackmail, and the steam works' warmth means a fight under Scorched Ground.
+  const bossHpDelta =
+    (rolled.boss?.id === 'ringleader-executioner' && run.flags.includes('cups-won') ? -4 : 0) +
+    (rolled.boss?.id === 'screyera-all-seeing' && run.flags.includes('oracles-blackmailed') ? 6 : 0);
+  const steam = !rolled.twist && run.flags.includes('steam-warmed') ? trialById('scorched-ground') : undefined;
+  const enc: Encounter = {
+    ...rolled,
+    enemyHp: Math.max(4, rolled.enemyHp + bossHpDelta),
+    ...(steam ? { twist: steam } : {}),
+  };
   // Element-conditional relic buffs are transient stat enhancements on the player's deck;
   // both the registry (which materializes the buffed defs) and the deck-list must see the
   // same buffed copies, so derive it once and pass it to both.
-  const buffedDeck = applyDeckBuffs(base, run.deck, mods);
+  const buffedDeck = roadDeckBuffs(base, run, applyDeckBuffs(base, run.deck, mods));
   const registry = buildRunRegistry(base, {
     deck: buffedDeck,
     enemyLeaderId: enc.enemyLeaderId,
@@ -258,6 +279,7 @@ export const buildFight = (base: Registry, run: RunState, nodeId: string, fightS
     playerLeaderId: run.leaderId,
     heroUpgrades: run.heroUpgrades,
     signatureBuff: run.signatureBuff,
+    copyTimes: 1 + mist(run, 'copiedTwice'),
     ...(enc.twist ? { twist: enc.twist } : {}),
     ...(enc.boss?.heroPowerOverride ? { enemyHeroPowerOverride: enc.boss.heroPowerOverride } : {}),
   });
@@ -266,6 +288,8 @@ export const buildFight = (base: Registry, run: RunState, nodeId: string, fightS
   // Leader upgrades that can't live on the hero power: Attune's element caps and any
   // unique's cost discount (Naife's Environments).
   applyHeroModsToState(initial, heroStateMods(run.leaderId, run.heroUpgrades));
+  // Roads: capstone rules, and the road pieces that read the run.
+  applyRoadsToState(registry, run, initial);
 
   // Boss curses that aren't twists: a fixed-energy override and/or an asymmetric per-turn
   // card modifier (player mills, boss draws extra). `initGame` already ran round 1's
@@ -275,6 +299,15 @@ export const buildFight = (base: Registry, run: RunState, nodeId: string, fightS
     initial.energyOverride = enc.boss.energyOverride;
     const opener = initial.players[initial.active];
     opener.energy = Math.max(opener.energy, enc.boss.energyOverride);
+  }
+  // Copper Mech's powers the player holds, and the rogue Black Ichor on this enemy.
+  if (run.powers.length) initial.players[0].bankPowers = [...run.powers];
+  if (node.infection?.length) initial.players[1].bankPowers = [...node.infection];
+  // The boss's own bank (Ring Leader, Cleath and Autopus): applied to the enemy seat.
+  if (enc.boss?.bank) {
+    const foe = initial.players[1];
+    foe.bankCap = Math.max(1, foe.bankCap + (enc.boss.bank.capacity ?? 0));
+    if (enc.boss.bank.startBank) foe.bank = Math.min(foe.bankCap, foe.bank + enc.boss.bank.startBank);
   }
   if (enc.boss?.curse?.playerMillPerTurn) {
     initial.players[0].turnCardMod = { ...initial.players[0].turnCardMod, millSelf: enc.boss.curse.playerMillPerTurn };

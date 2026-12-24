@@ -15,6 +15,11 @@ import { relicById } from '@adventure/data/relics';
 import { leaderUpgrade, signatureUpgrade } from '@adventure/hero';
 import { COPPER_MECH_HP, COPPER_MECH_ICON, COPPER_MECH_NAME } from '@adventure/data/copperMech';
 import * as adv from '@adventure/store';
+import { skipCoins } from '@adventure/economy';
+import { POWER_ROAD, capstoneById, roadOfRelic } from '@adventure/data/roads';
+import { CardRoadTag, RoadTag } from '@ui/adventure/RoadTag';
+import { mistRuleById, nextMistRule } from '@adventure/data/mist';
+import { powerById } from '@adventure/data/powers';
 
 /** The ✦ Adventure tab — routes on the run phase. */
 export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
@@ -48,18 +53,67 @@ export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
         <div className="advpanel advpanel--center">
           <h2>{bossReward ? '♛ Boss defeated!' : '♛ Victory!'}</h2>
           <p className="advreward">+ ⊙ {phase.coins}</p>
-          {phase.cardChoices ? (
+          {bossReward && (() => {
+            const coming = nextMistRule(run.seed, run.act, run.mistLevel);
+            const rule = coming ? mistRuleById(coming) : undefined;
+            return rule ? (
+              <p className="advmist__next">🌫 The Deep Mist rises. In act {run.act + 1}: <strong>{rule.name}</strong>. {rule.text}</p>
+            ) : null;
+          })()}
+          {phase.capstoneChoice ? (
+            (() => {
+              const cap = capstoneById(phase.capstoneChoice);
+              return (
+                <div className="advrelicpick advcapstone">
+                  <p className="muted">A rare capstone: at most one is offered each act. Take it, or leave it for good.</p>
+                  {cap && (
+                    <div className="advrelic advrelic--capstone">
+                      <span className="advrelic__icon">✷</span>
+                      <span className="advrelic__name">{cap.name}</span>
+                      <span className="advrelic__blurb">{cap.text}</span>
+                      <RoadTag road={cap.road} />
+                    </div>
+                  )}
+                  <div className="advpanel__actions">
+                    <button className="btn-end" onClick={() => adv.takeCapstone()}>Take {cap?.name ?? 'it'}</button>
+                    <button onClick={() => adv.skipCapstone()}>Leave it</button>
+                  </div>
+                </div>
+              );
+            })()
+          ) : phase.ichorChoices ? (
+            <div className="advrelicpick">
+              <p className="muted">The elite's Ichor pools at your feet. Drink it to keep one of its powers, bound to Copper Mech like any deal.</p>
+              <div className="advrelicpick__grid">
+                {phase.ichorChoices.map((id) => {
+                  const power = powerById(id);
+                  return power ? (
+                    <button key={id} className="advrelic" onClick={() => adv.pickIchor(id)}>
+                      <span className="advrelic__icon">⬣</span>
+                      <span className="advrelic__name">{power.name}</span>
+                      <span className="advrelic__blurb">{power.text}</span>
+                      <RoadTag road={POWER_ROAD} />
+                    </button>
+                  ) : null;
+                })}
+              </div>
+              <button onClick={() => adv.skipIchor()}>Leave the Ichor</button>
+            </div>
+          ) : phase.cardChoices ? (
             <div className="advcardpick">
               <p className="muted">Choose a card to add (or skip to stay lean):</p>
               <div className="advcardpick__grid">
                 {phase.cardChoices.map((id) => {
                   const card = registry.cards.get(id);
                   return card ? (
-                    <MiniCard key={id} card={card} onClick={() => adv.pickRewardCard(id)} />
+                    <div key={id} className="advcardpick__slot">
+                      <MiniCard card={card} onClick={() => adv.pickRewardCard(id)} />
+                      <CardRoadTag card={card} />
+                    </div>
                   ) : null;
                 })}
               </div>
-              <button onClick={() => adv.skipRewardCard()}>Skip — no card</button>
+              <button onClick={() => adv.skipRewardCard()}>Skip, take ⊙ {skipCoins(run.act)}</button>
             </div>
           ) : phase.relicChoices ? (
             <div className="advrelicpick">
@@ -72,6 +126,7 @@ export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
                       <span className="advrelic__icon">{relic.icon}</span>
                       <span className="advrelic__name">{relic.name}</span>
                       <span className="advrelic__blurb">{relic.blurb}</span>
+                      <RoadTag road={roadOfRelic(relic)} />
                     </button>
                   ) : null;
                 })}
@@ -114,6 +169,19 @@ export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
           )}
         </div>
       )}
+      {phase.t === 'bound' && (
+        <div className="advpanel advpanel--center">
+          <h2>🐉 Bound in death</h2>
+          <p className="advreward">Copper Mech takes back {powerById(phase.powerId)?.name ?? 'a power'}.</p>
+          <p className="muted">
+            You fell, but the deal holds: your body turns to Black Ichor and he feeds on it, so the run goes on at the health
+            you had before the fight. He will use that power against you at his table.
+          </p>
+          <button className="btn-end" onClick={() => adv.leaveNode()}>
+            {run.map.nodes[phase.nodeId]?.kind === 'boss' ? 'Face the boss again →' : 'Back to the map →'}
+          </button>
+        </div>
+      )}
       {phase.t === 'copperResult' && (
         <div className="advpanel advpanel--center">
           <h2>
@@ -151,7 +219,11 @@ export function Adventure({ onDetail }: { onDetail: (d: Detail) => void }) {
             {leader ? `${ELEMENT_SYMBOL[leader.element]} ${leader.name}` : run.leaderId} fell in Act {phase.act} with{' '}
             {run.deck.length} cards and ⊙ {run.coins}.
           </p>
-          <button className="btn-end" onClick={() => adv.clearRun()}>Start a new run</button>
+          <p className="muted">Forest # {run.seed}{run.mistLevel ? `, Deep Mist level ${run.mistLevel}` : ''}.</p>
+          <div className="advpanel__actions">
+            <button onClick={() => adv.runAgain(registry)}>↻ Run this forest again</button>
+            <button className="btn-end" onClick={() => adv.clearRun()}>Start a new run</button>
+          </div>
         </div>
       )}
     </div>
