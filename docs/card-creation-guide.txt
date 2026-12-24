@@ -174,7 +174,8 @@ summoning sickness and may attack immediately. Same-turn drops do not.
 
 Required extra fields:
   lanes     string[] — which lane groups this env may be placed in.
-              Use [] for any lane, or any of ['ground', 'heights', 'water'].
+              Use [] for Ground only, or any of ['ground', 'heights', 'water'].
+              Heights and Water must be listed to be allowed.
               'ground' matches both ground1 and ground2.
   effects   Effect[] (at least one; fires once on enter for units in the lane)
 
@@ -296,7 +297,8 @@ Keywords are fields on the `keywords` object. Omit (do not set false) to leave i
   branchShot: true        Attack also hits an adjacent ground lane simultaneously.
   splashDamage: true      Damage to front unit also hits the back unit in the same lane.
   doubleStrike: true      Attacks twice per combat step; both hits trigger on-hit effects.
-  airborne: true          Fights in Heights. Can attack into any non-Heights lane.
+  airborne: true          Doesn't drown in Water. With Sniper, may aim from any lane.
+                          Can intercept Overshot in its lane.
                           Cancels Aquatic's Water bonus.
   battleReady: true       Ignores summoning sickness; may act the turn it enters play.
 
