@@ -10,7 +10,7 @@ Pandemonia is a two-player lane-based card game. Each player controls a Leader a
 
 Each player has four lanes:
 
-  Heights   — airborne combat; only Airborne units attack/block here by default
+  Heights   — open to every unit; a Sniper here may aim at any enemy lane; few Environments reach it
   Ground 1  — standard ground lane
   Ground 2  — standard ground lane
   Water     — aquatic combat; non-aquatic, non-airborne units Drown here
@@ -100,7 +100,7 @@ it retaliates normally. Wakeup Shock applies to every damage source that lands o
 retaliation, Spike, Chain / Diminishing-Chain bounces, and raw spell/ability damage. It does NOT
 apply to Burn or Poison ticks (those would just overwrite/ignore the Sleep rather than shock it).
 
-Heights lane: only Airborne units attack or defend in the Heights lane. Non-airborne units in other lanes cannot attack into or be attacked from the Heights.
+Heights lane: any unit can be placed in, attack from and block in the Heights lane, like a ground lane. What sets it apart: a Sniper there may choose which enemy lane to strike, and most Environments can't be placed there.
 
 Overshot / Pierce: Overshot bypasses the front units to strike the opposing leader directly (an Airborne defender in the lane can intercept it). Pierce strikes the deepest target — the foundation beneath the front unit, else the back unit — piercing defenses (Shield/Tough) and stopped only by Immunity. Branch Shot hits an adjacent ground lane simultaneously.
 
@@ -127,8 +127,10 @@ Water Lane:
     from every unit in the lane for as long as it stays in play.
 
 Heights Lane:
-  - Only Airborne units can attack or block in the Heights lane.
-  - Airborne units may also attack into any non-Heights lane (they can choose the target lane freely).
+  - Any unit can be placed in, attack from and block in the Heights lane.
+  - A Sniper in the Heights may choose which enemy lane to strike instead of its opposing lane.
+  - Most Environments can't reach the Heights: an Environment with no lanes listed goes in Ground
+    only, so only one that lists 'heights' (e.g. Watchtowers) can be placed there.
 
 
 --- STATUS EFFECTS ---
@@ -166,7 +168,7 @@ Attack / Targeting
   Branch Shot    — attack also hits an adjacent ground lane simultaneously.
   Splash Damage  — damage to the front unit also hits the back unit.
   Double Strike  — attacks twice per combat step (both hits trigger on-hit effects).
-  Airborne       — fights exclusively in the Heights lane; can attack into any lane.
+  Airborne       — doesn't drown in Water; a Sniper with Airborne may aim from any lane; can intercept Overshot in its lane.
   Battle Ready   — ignores summoning sickness; may act the turn it enters play. (Bonding a unit
                    onto a foundation already in play grants this for free — see FOUNDATIONS.)
 
@@ -222,7 +224,8 @@ Environments are placed in a lane and remain until replaced.
     to all units in the lane (both players) at the start of each combat phase. This only SETS the
     status (e.g. Molten Floor applies Burn) — Burn still only damages a unit that attacks/retaliates.
   - Keyword grants (grantKeywords) apply persistently to all units in the lane; stripped when a unit leaves.
-  - Environments may restrict which lane groups they can be placed in (ground, heights, water). Empty = any lane.
+  - Environments list which lane groups they can be placed in (ground, heights, water). Empty = Ground only;
+    Heights and Water must be listed.
 
 Current environments: Vent, Graveyard, Molten Floor, Sludge Pool, Watchtowers, Coffee Fields, Perfect Fortress, Pocket Dimension, Warehouse, Air Currents, Lilypad Overgrowth.
 
